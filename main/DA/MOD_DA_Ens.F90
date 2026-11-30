@@ -27,6 +27,13 @@ MODULE MOD_DA_Ens
 !       Resources Research, 62, e2025WR042324.
 !       https://doi.org/10.1029/2025WR042324
 !
+!   [4] SKumar, S. V., Jasinski, M., Mocko, D. M., Rodell, M., Borak, J., 
+!       Li, B., Beaudoing, H. K., and Peters-Lidard, C. D. (2019). NCA-LDAS 
+!       Land Analysis: Development and Performance of a Multisensor,Multivariate 
+!       Land Data Assimilation System for the National Climate Assessment. 
+!       Journal of Hydrometeorology, 20(8), 1571–1593.
+!       https://doi.org/10.1175/JHM-D-17-0125.1
+!
 ! HISTORY:
 !   Lu Li, 12/2024: Initial version
 !   Lu Li, 10/2025: Consider correlation & AR(1) process
