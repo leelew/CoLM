@@ -29,17 +29,6 @@ MODULE MOD_DA_Data_GridType
 !   <var_name>, 'sigma', and 'theta' vectors. Coordinates are in degrees;
 !   time is seconds since the beginning of the UTC day, and theta is radians.
 !   Grid indices ii/jj are calculated internally; no grid.nc is required.
-!   Longitudes may use either convention and are normalized to [-180,180).
-!
-! AGGREGATION:
-!   Each occupied cell retains its center coordinates and one-based indices.
-!   Values, times, and valid incidence angles use equal-weight means,
-!   assuming comparable sample support within a cell. Brightness temperatures
-!   with substantially different angles should not be combined using a single
-!   representative angle. Valid records must include sigma and theta.
-!   Sigma uses the root-mean-square input standard deviation, a conservative
-!   convention that does not assume independent subpixel errors. This does
-!   not estimate additional representation error or intercell correlations.
 !
 ! SUPPORTED:
 !   +--------+----------+----------------------+----------------------------+
@@ -73,7 +62,7 @@ MODULE MOD_DA_Data_GridType
    USE MOD_LandPatch, only: landpatch
    USE MOD_SpatialMapping
    USE MOD_TimeManager
-   USE MOD_Utils, only: quicksort
+   USE MOD_Utils
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
@@ -121,7 +110,7 @@ CONTAINS
       character(len=*),      intent(in)     :: sensor_name
       character(len=*),      intent(in)     :: var_name
 
-      real(r8),             intent(in)      :: res                      ! Requested longitude/latitude interval [deg]
+      real(r8),             intent(in)      :: res                      
 !-----------------------------------------------------------------------------
       this%source_name = source_name
       this%sensor_name = sensor_name
@@ -162,6 +151,7 @@ CONTAINS
       real(r8),             intent(in)      :: deltim
 
       integer                               :: sdate(3)                 ! Timestep start time adjusted to the beginning of step
+      integer                               :: i                        ! Observation index
       integer                               :: month, mday, hour        ! Calendar month, day of month, and UTC hour
       character(len=4)                      :: yearstr                  ! YYYY string for file name
       character(len=2)                      :: monthstr                 ! MM string for file name
@@ -208,11 +198,11 @@ CONTAINS
          allocate(valid(size(time)))
          valid = time >= sdate(3)          .and.  &
             time <  sdate(3) + deltim      .and.  &
-            lat  >= DEF_domain%edges       .and.  &
-            lat  <= DEF_domain%edgen       .and.  &
-            (abs(DEF_domain%edgee-DEF_domain%edgew) >= 360.0_r8 .or. &
-             modulo(lon-DEF_domain%edgew,360.0_r8) <= &
-             modulo(DEF_domain%edgee-DEF_domain%edgew,360.0_r8))
+            lat  >= DEF_domain%edges      .and.  &
+            lat  <= DEF_domain%edgen
+         DO i = 1, size(lon)
+            valid(i) = valid(i) .and. lon_between_floor(lon(i),DEF_domain%edgew,DEF_domain%edgee)
+         ENDDO
          this%nobs = count(valid)
 
          IF (this%nobs > 0) THEN
