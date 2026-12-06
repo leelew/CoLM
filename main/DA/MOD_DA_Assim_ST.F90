@@ -75,14 +75,14 @@ CONTAINS
       integer,  intent(in)              :: idate(3)
       real(r8), intent(in)              :: deltim
 
-      integer                           :: np, iens
+      integer                           :: np
       integer                           :: nobs_p 
       real(r8), allocatable             :: y_p(:) 
       real(r8), allocatable             :: hx_p(:,:) 
       real(r8), allocatable             :: r_p(:) 
       real(r8)                          :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM) 
-      real(r8)                          :: state_f(nl_soil, DEF_DA_ENS_NUM) 
-      real(r8)                          :: state_a(nl_soil, DEF_DA_ENS_NUM) 
+      real(r8)                          :: state_f(2, DEF_DA_ENS_NUM)
+      real(r8)                          :: state_a(2, DEF_DA_ENS_NUM)
 !-----------------------------------------------------------------------------
       ! Prepare observations and forecast H(x).
       CALL st%forward(idate, deltim)
@@ -97,6 +97,7 @@ CONTAINS
             t_soisno_ol(:,np) = t_soisno_ens(:,0,np)
             t_soisno_f (:,np) = sum(t_soisno_ens(:,1:DEF_DA_ENS_NUM,np), dim=2) / DEF_DA_ENS_NUM
 
+            ! Apply soil temperature assimilation only to soil patches.
             IF (patchtype(np) >= 1) CYCLE
 
             ! Select observations and localize their error variances.
@@ -105,19 +106,11 @@ CONTAINS
 
             ! Compute the ensemble transform.
             CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, st%infl, trans)
+            state_f = t_soisno_ens(1:2,1:DEF_DA_ENS_NUM,np)
+            state_a = matmul(state_f, trans)
 
-            DO iens = 1, DEF_DA_ENS_NUM
-               state_f(:,iens) = t_soisno_ens(1:,iens,np)
-            ENDDO
-            CALL dgemm('N', 'N', nl_soil, DEF_DA_ENS_NUM, DEF_DA_ENS_NUM, &
-               1.0_r8, state_f, nl_soil, trans, DEF_DA_ENS_NUM,           &
-               0.0_r8, state_a, nl_soil)
-
-            ! Limit temperature increments in the upper two layers to +/-20 K.
-            DO iens = 1, DEF_DA_ENS_NUM
-               t_soisno_ens(1:2,iens,np) = t_soisno_ens(1:2,iens,np) + &
-                  max(-20.0_r8, min(20.0_r8, state_a(1:2,iens) - t_soisno_ens(1:2,iens,np)))
-            ENDDO
+            ! Temperature analysis.
+            t_soisno_ens(1:2,1:DEF_DA_ENS_NUM,np) = state_a
 
             deallocate(y_p, r_p, hx_p)
          ENDDO
