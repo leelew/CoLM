@@ -34,11 +34,17 @@ MODULE MOD_DA_Ens
 !       Journal of Hydrometeorology, 20(8), 1571–1593.
 !       https://doi.org/10.1175/JHM-D-17-0125.1
 !
+!   [5] Forman, B. A., Reichle, R. H., and Rodell, M. (2012). Assimilation
+!       of terrestrial water storage from GRACE in a snow-dominated basin.
+!       Water Resources Research, 48, W01507.
+!       https://doi.org/10.1029/2011WR011239
+!
 ! HISTORY:
 !   Lu Li, 12/2024: Initial version
 !   Lu Li, 10/2025: Consider correlation & AR(1) process
 !   Lu Li, Zhilong Fan, 11/2026: DA v1.0
 !-----------------------------------------------------------------------
+   USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
    USE MOD_Precision
    USE MOD_Const_Physical
    USE MOD_Namelist
@@ -92,17 +98,20 @@ MODULE MOD_DA_Ens
          0.3_r8, 0.4_r8, 0.5_r8, 0.6_r8, 0.7_r8, 0.8_r8, 0.9_r8, 1.0_r8, 0.9_r8, 0.8_r8,  &
          0.2_r8, 0.3_r8, 0.4_r8, 0.5_r8, 0.6_r8, 0.7_r8, 0.8_r8, 0.9_r8, 1.0_r8, 0.9_r8,  &
          0.1_r8, 0.2_r8, 0.3_r8, 0.4_r8, 0.5_r8, 0.6_r8, 0.7_r8, 0.8_r8, 0.9_r8, 1.0_r8], &
-         shape=[nvar_sm, nvar_sm])                                                          ! Cross-layer correlation
+         shape=[nvar_sm, nvar_sm])                                                       ! Cross-layer correlation
    real(r8), allocatable                     :: r_prev_sm   (:,:,:)                      ! Previous step soil moisture perturbation
    real(r8), allocatable                     :: r_curr_sm   (:,:,:)                      ! Current step soil moisture perturbation
 
-   integer, parameter                        :: nvar_snow = 1                            ! Number of perturbed snow variables
-   real(r8), parameter                       :: tau_snow = 6.0_r8                        ! Correlation time scale [hours]
-   real(r8), parameter                       :: sigma_snow = 0.01_r8                     ! Standard deviation of relative snow depth perturbations
+   integer, parameter                        :: nvar_snow = 2                            ! Number of perturbed snow variables
+   real(r8), parameter                       :: tau_snow = 12.0_r8                       ! Correlation time scale [hours]
+   real(r8), dimension(nvar_snow), parameter :: sigma_snow = (/0.005_r8, 0.01_r8/)       ! Standard deviations of relative SWE and snow depth perturbations
+   real(r8), dimension(nvar_snow,nvar_snow)   :: C_snow = reshape([                       &
+         1.0_r8, 0.9_r8, 0.9_r8, 1.0_r8], shape=[nvar_snow, nvar_snow])                  ! SWE and snow depth cross-correlation
    real(r8)                                  :: phi_snow                                 ! AR(1) autocorrelation coefficient
    real(r8)                                  :: sigma_eps_snow                           ! AR(1) innovation scaling factor
-   real(r8), allocatable                     :: r_prev_snow (:,:,:)                      ! Previous snow depth perturbations
-   real(r8), allocatable                     :: r_curr_snow (:,:,:)                      ! Current snow depth perturbations
+   real(r8)                                  :: snow_elapsed = 0.0_r8                    ! Elapsed time since the previous snow perturbation [hours]
+   real(r8), allocatable                     :: r_prev_snow (:,:,:)                      ! Previous SWE and snow depth perturbations
+   real(r8), allocatable                     :: r_curr_snow (:,:,:)                      ! Current SWE and snow depth perturbations
 
 !-----------------------------------------------------------------------
 
@@ -115,8 +124,8 @@ CONTAINS
 !-----------------------------------------------------------------------
 ! DESCRIPTION:
 !   Generate ensemble perturbations to atmospheric forcing and soil
-!   moisture using temporally correlated AR(1) processes. Forcing
-!   perturbations also account for cross-variable error correlations.
+!   moisture and snow states using temporally correlated AR(1) processes.
+!   Perturbations also account for cross-variable error correlations.
 !-----------------------------------------------------------------------
       real(r8), intent(in)                  :: deltim
 
@@ -137,11 +146,25 @@ CONTAINS
       real(r8)                              :: L_sm(nvar_sm,nvar_sm)                      ! Soil covariance Cholesky factor
       real(r8)                              :: zxL_sm(nvar_sm,DEF_DA_ENS_NUM)             ! Correlated soil moisture innovations
       real(r8)                              :: mean_r_sm(nvar_sm)                         ! Mean soil moisture perturbations
-      real(r8)                              :: z_snow(DEF_DA_ENS_NUM)                     ! Normal snow depth samples [-]
-      real(r8)                              :: mean_z_snow                                ! Mean of raw snow depth normal samples [-]
-      real(r8)                              :: std_z_snow                                 ! Sample std. of snow depth normal samples [-]
-      real(r8)                              :: mean_r_snow(nvar_snow)                     ! Mean snow depth perturbations
+      real(r8)                              :: z_snow(nvar_snow,DEF_DA_ENS_NUM)           ! Normal SWE and snow depth samples [-]
+      real(r8)                              :: mean_z_snow(nvar_snow)                     ! Mean of raw snow normal samples [-]
+      real(r8)                              :: std_z_snow(nvar_snow)                      ! Sample std. of snow normal samples [-]
+      real(r8)                              :: cov_matrix_snow(nvar_snow,nvar_snow)       ! Snow covariance matrix
+      real(r8)                              :: L_snow(nvar_snow,nvar_snow)                ! Snow covariance Cholesky factor
+      real(r8)                              :: zxL_snow(nvar_snow,DEF_DA_ENS_NUM)         ! Correlated snow innovations
+      real(r8)                              :: mean_r_snow(nvar_snow)                     ! Mean SWE and snow depth perturbations
+      real(r8)                              :: a_swe(DEF_DA_ENS_NUM)                      ! Perturbed snow water equivalents [kg/m2]
       real(r8)                              :: a_snow(DEF_DA_ENS_NUM)                     ! Perturbed snow depths [m]
+      real(r8)                              :: dt_snow                                    ! Time interval between snow perturbations [hours]
+      logical                               :: update_snow                                ! Flag for 3-hourly snow perturbations
+      integer                               :: k, lb_snow, snl_local                      ! Active snow layer indices
+      real(r8), parameter                   :: rho_snow_min = 50.0_r8                     ! Minimum bulk snow density [kg/m3]
+      real(r8), parameter                   :: rho_snow_max = 900.0_r8                    ! Maximum bulk snow density [kg/m3]
+      real(r8)                              :: rho_snow                                   ! Bulk snow density [kg/m3]
+      real(r8)                              :: mass_before, depth_before                  ! Total layer mass [kg/m2] and depth [m]
+      real(r8)                              :: mass_scale, depth_scale                    ! Mass and thickness scaling factors [-]
+      real(r8)                              :: zi_snow_local                              ! Snow interface depth [m]
+      real(r8)                              :: delta_swe                                  ! SWE increment [mm]
       real(r8)                              :: wf_total                                   ! Sand, clay and silt mass fraction [-]
       real(r8)                              :: clay_pct, silt_pct                         ! Mineral texture percentages [%]
       real(r8)                              :: sigma_porsl, sigma_hksati                  ! Std. of porosity and log10 conductivity
@@ -196,8 +219,17 @@ CONTAINS
       sigma_eps_forc = sqrt(1.0 - phi_forc**2)
       phi_sm = exp(-dt/tau_sm)
       sigma_eps_sm = sqrt(1.0 - phi_sm**2)
-      phi_snow = exp(-dt/tau_snow)
-      sigma_eps_snow = sqrt(1.0_r8 - phi_snow**2)
+      update_snow = .false.
+      IF (DEF_DA_ENS_SNOW) THEN
+         snow_elapsed = snow_elapsed + dt
+         IF (snow_elapsed >= 3.0_r8) THEN
+            update_snow = .true.
+            dt_snow = snow_elapsed
+            snow_elapsed = 0.0_r8
+            phi_snow = exp(-dt_snow/tau_snow)
+            sigma_eps_snow = sqrt(1.0_r8 - phi_snow**2)
+         ENDIF
+      ENDIF
 
 
       ! Calculate covariance matrix by cross-correlation matrix and standard deviation
@@ -230,6 +262,23 @@ CONTAINS
             L_sm(i,j) = 0.0_r8
          ENDDO
       ENDDO
+
+      ! Calculate covariance matrix and its Cholesky decomposition for snow
+      IF (DEF_DA_ENS_SNOW .and. update_snow) THEN
+         DO i = 1, nvar_snow
+            DO j = 1, nvar_snow
+               cov_matrix_snow(i,j) = C_snow(i,j) * sigma_snow(i) * sigma_snow(j)
+            ENDDO
+         ENDDO
+         L_snow = cov_matrix_snow
+         CALL dpotrf('L', nvar_snow, L_snow, nvar_snow, info)
+         update_snow = (info == 0)
+         DO i = 1, nvar_snow
+            DO j = i+1, nvar_snow
+               L_snow(i,j) = 0.0_r8
+            ENDDO
+         ENDDO
+      ENDIF
 
       ! Generate ensemble samples
       DO np = 1, numpatch
@@ -358,25 +407,34 @@ CONTAINS
                max(1e-10, wliq_soisno_ens(1:nvar_sm,1:DEF_DA_ENS_NUM,np) + r_curr_sm(np,:,:))
          ENDIF
 
-         IF (DEF_DA_ENS_SNOW) THEN
+         IF (DEF_DA_ENS_SNOW .and. update_snow) THEN
             ! Generate ensemble samples (0, I) for snow
-            CALL random_number(u1)
-            CALL random_number(u2)
-            DO i = 1, DEF_DA_ENS_NUM/2
-               u1(i) = max(u1(i), 1e-10_r8)
-               z_snow(i*2-1) = sqrt(-2.0_r8*log(u1(i))) * cos(2.0_r8*pi*u2(i))
-               z_snow(i*2)   = sqrt(-2.0_r8*log(u1(i))) * sin(2.0_r8*pi*u2(i))
+            DO i = 1, nvar_snow
+               CALL random_number(u1)
+               CALL random_number(u2)
+               DO j = 1, DEF_DA_ENS_NUM/2
+                  u1(j) = max(u1(j), 1e-10_r8)
+                  z_snow(i,j*2-1) = sqrt(-2.0_r8*log(u1(j))) * cos(2.0_r8*pi*u2(j))
+                  z_snow(i,j*2)   = sqrt(-2.0_r8*log(u1(j))) * sin(2.0_r8*pi*u2(j))
+               ENDDO
             ENDDO
 
-            ! Introduce correlation using AR(1) process
-            mean_z_snow = sum(z_snow)/DEF_DA_ENS_NUM
-            std_z_snow = sqrt(sum((z_snow - mean_z_snow)**2)/(DEF_DA_ENS_NUM - 1))
-            z_snow = (z_snow - mean_z_snow)/std_z_snow
+            ! Normalize z to mean 0 and std 1
+            DO i = 1, nvar_snow
+               mean_z_snow(i) = sum(z_snow(i,:))/DEF_DA_ENS_NUM
+               std_z_snow(i) = sqrt(sum((z_snow(i,:) - mean_z_snow(i))**2)/(DEF_DA_ENS_NUM - 1))
+               z_snow(i,:) = (z_snow(i,:) - mean_z_snow(i))/std_z_snow(i)
+            ENDDO
 
+            ! Apply the Cholesky factor to introduce SWE and snow depth cross-correlations.
+            CALL dgemm('N', 'N', nvar_snow, DEF_DA_ENS_NUM, nvar_snow, &
+               1.0_r8, L_snow, nvar_snow, z_snow, nvar_snow, &
+               0.0_r8, zxL_snow, nvar_snow)
+
+            ! Introduce correlation using AR(1) process
             DO i = 1, nvar_snow
                DO j = 1, DEF_DA_ENS_NUM
-                  r_curr_snow(np,i,j) = phi_snow * r_prev_snow(np,i,j) &
-                                    + sigma_eps_snow * sigma_snow * z_snow(j)
+                  r_curr_snow(np,i,j) = phi_snow * r_prev_snow(np,i,j) + sigma_eps_snow * zxL_snow(i,j)
                ENDDO
             ENDDO
 
@@ -391,15 +449,45 @@ CONTAINS
             ! Save current perturbation as previous perturbation for next time step
             r_prev_snow(np,:,:) = r_curr_snow(np,:,:)
 
+            ! Apply multiplicative perturbations to SWE and snow depth.
             DO j = 1, DEF_DA_ENS_NUM
-               a_snow(j) = snowdp_ens(j,np) * (1.0_r8 + r_curr_snow(np,1,j))
-               a_snow(j) = max(0.0_r8, a_snow(j))
-            ENDDO
+               a_swe(j) = scv_ens(j,np) * (1.0_r8 + r_curr_snow(np,1,j))
+               a_snow(j) = snowdp_ens(j,np) * (1.0_r8 + r_curr_snow(np,2,j))
+               rho_snow = a_swe(j) / a_snow(j)
 
-            DO j = 1, DEF_DA_ENS_NUM
+               ! Diagnose existing snow layers.
+               snl_local = -count(wice_soisno_ens(maxsnl+1:0,j,np) + &
+                                  wliq_soisno_ens(maxsnl+1:0,j,np) > 0.0_r8 .and. &
+                                  wice_soisno_ens(maxsnl+1:0,j,np) /= spval .and. &
+                                  wliq_soisno_ens(maxsnl+1:0,j,np) /= spval)
+               lb_snow = snl_local + 1
+
+               ! Scale existing snow layers while preserving temperature and liquid fraction.
+               IF (snl_local < 0) THEN
+                  mass_before = sum(wice_soisno_ens(lb_snow:0,j,np)) + &
+                                sum(wliq_soisno_ens(lb_snow:0,j,np))
+                  depth_before = sum(dz_sno_ens(lb_snow:0,j,np))
+                  mass_scale = a_swe(j) / mass_before
+                  depth_scale = a_snow(j) / depth_before
+                  wice_soisno_ens(lb_snow:0,j,np) = wice_soisno_ens(lb_snow:0,j,np) * mass_scale
+                  wliq_soisno_ens(lb_snow:0,j,np) = wliq_soisno_ens(lb_snow:0,j,np) * mass_scale
+                  dz_sno_ens(lb_snow:0,j,np) = dz_sno_ens(lb_snow:0,j,np) * depth_scale
+
+                  ! Reconstruct snow-layer geometry.
+                  zi_snow_local = 0.0_r8
+                  DO k = 0, lb_snow, -1
+                     z_sno_ens(k,j,np) = zi_snow_local - 0.5_r8*dz_sno_ens(k,j,np)
+                     zi_snow_local = zi_snow_local - dz_sno_ens(k,j,np)
+                  ENDDO
+               ENDIF
+
+               ! Update bulk snow storage and conserve water.
+               delta_swe = a_swe(j) - scv_ens(j,np)
+               wa_ens(j,np) = wa_ens(j,np) - delta_swe
+               scv_ens(j,np) = a_swe(j)
                snowdp_ens(j,np) = a_snow(j)
             ENDDO
-         ENDIF  
+         ENDIF
       ENDDO
 
    END SUBROUTINE ensemble
