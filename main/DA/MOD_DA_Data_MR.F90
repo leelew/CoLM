@@ -3,27 +3,23 @@
 MODULE MOD_DA_Data_MR
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
-!   Moderate-resolution satellite snow-cover observations for
-!   snow-depth data assimilation, including MODIS snow-cover products.
+!   MODIS snow-cover observation source for snow-depth data assimilation.
 !
 ! WORKFLOW:
-!   1. Init: Store observation stream configurations and initialize
-!      the reference grid and spatial mapping through GridType.
-!   2. Forward: Read satellite observations, compute model-space H(x)
-!      using the snow depletion curve, map ensemble H(x) to the
-!      observation grid, and gather and broadcast the results.
-!      Concatenate observations from configured streams.
-!   3. Clear: Release current observations and H(x), retaining
-!      configurations and spatial mappings.
+!   1. Init: Store stream configurations and initialize the reference grid
+!      and spatial mapping through GridType.
+!   2. Forward: Read observations, compute model-space H(x) using the snow
+!      depletion curve, map ensemble H(x) to observation locations, and
+!      gather and broadcast the results. Concatenate configured streams.
+!   3. Clear: Release current observations and H(x), retaining configurations
+!      and spatial mappings.
 !
 ! HISTORY:
-!   Zhuo Wang, 11/2026: Moderate-resolution snow observation module
-!                      development and refactoring.
+!   Zhuo Wang, 11/2026: Snow observation source refactoring
 !-----------------------------------------------------------------------------
    USE MOD_Precision
    USE MOD_SPMD_Task
    USE MOD_Namelist
-   USE MOD_Pixelset
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
    USE MOD_Vars_TimeVariables, ONLY: z0m
@@ -77,10 +73,10 @@ MODULE MOD_DA_Data_MR
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => MR_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => MR_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => MR_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                   :: clear      => MR_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                   :: init       => MR_set_init
+      procedure, PUBLIC                   :: concat     => MR_set_concat
+      procedure, PUBLIC                   :: forward    => MR_set_forward
+      procedure, PUBLIC                   :: clear      => MR_set_clear
 
    END type MR_set_type
 
@@ -93,10 +89,10 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
       class(MR_type), intent(inout)       :: this
-      character(len=*), intent(in)        :: source_name 
-      character(len=*), intent(in)        :: sensor_name 
-      character(len=*), intent(in)        :: var_name
-      integer, intent(in)                 :: istream
+      character(len=*), intent(in)        :: source_name                   ! observation source class
+      character(len=*), intent(in)        :: sensor_name                   ! sensor/subdirectory name
+      character(len=*), intent(in)        :: var_name                      ! observation variable/file prefix
+      integer, intent(in)                 :: istream                       ! Namelist observation stream index
 !-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
 
@@ -104,133 +100,183 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-SUBROUTINE MR_forward(this, idate, deltim)
+   SUBROUTINE MR_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(MR_type), intent(inout)       :: this
-      integer,        intent(in)          :: idate(3)
-      real(r8),       intent(in)          :: deltim
+      class(MR_type), intent(inout)       :: this                          ! MODIS observation source object
+      integer,        intent(in)          :: idate(3)                      ! Current model date
+      real(r8),       intent(in)          :: deltim                        ! Model time step (s)
 
-      logical, allocatable                :: filter(:)                    ! Local patch mask used for mapping
-      real(r8)                            :: area_obs                     ! Mapped patch area in one observation grid cell
-      type(block_data_real8_2d)           :: area_wgrid                   ! Mapped patch area on obs world grid
-      type(block_data_real8_3d)           :: hx_wgrid                     ! Ensemble H(x) mapped to obs world grid
-      integer, allocatable                :: iloc(:)
-      integer, allocatable                :: tmp_idx(:)
-      real(r8), allocatable               :: tmp_data(:,:)
-      integer                             :: iobs, iens, np, nens
-      integer                             :: ib, jb, il, jl
-      integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
+      integer                             :: iens, np, nens
+      real(r8)                            :: fwet_snow_local, sigf_local
+      logical, allocatable                :: filter(:)                     ! Valid patch mask for grid mapping
+      integer                             :: i, ip, ndata, isrc            ! Loop indices, valid count, and MPI source
+      integer                             :: ilat, ilon, ib, jb, il, jl    ! Observation grid and block indices
+      integer                             :: smesg(2), rmesg(2)            ! MPI message headers (rank and count)
+      integer, allocatable                :: iloc(:)                       ! Local observation indices on IO process
+      integer, allocatable                :: itemp(:)                      ! Received observation indices on master
+      real(r8), allocatable               :: dtemp(:,:)                    ! MPI buffer for ensemble H(x)
+      real(r8)                            :: dummy_pdata(1,1)              ! Placeholder for non-worker processes
+      real(r8)                            :: area_obs                      ! Total mapped patch area in grid cell
+      type(block_data_real8_2d)           :: area_wgrid                    ! Area-weight sums on observation grid
+      type(block_data_real8_3d)           :: hx_wgrid                      ! Gridded ensemble H(x) before normalization
+
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
-      ! Read observations
+      ! Read observations.
       CALL this%y%read(idate, deltim)
       IF (this%y%nobs == 0) RETURN
 
-      ! Compute model-space H(x).
-      allocate(this%hx_model(0:DEF_DA_ENS_NUM, numpatch))
-      this%hx_model = spval
-
       IF (p_is_worker) THEN
+         IF (allocated(this%hx_model)) deallocate(this%hx_model)
+         allocate(this%hx_model(0:DEF_DA_ENS_NUM,numpatch))
+         this%hx_model = spval
+         ! Compute model-space H(x) without changing the ensemble states.
          nens = 0
          IF (DEF_DA) nens = DEF_DA_ENS_NUM
-
-         DO np = 1, numpatch
-            IF (patchtype(np) >= 1) CYCLE
-            DO iens = 0, nens
+         DO iens = 0, nens
+            DO np = 1, numpatch
+               IF (patchtype(np) >= 2) CYCLE
                IF (snowdp_ens(iens,np) == spval .or. scv_ens(iens,np) == spval) CYCLE
+               fwet_snow_local = fwet_snow_ens(iens,np)
+               sigf_local = sigf_ens(iens,np)
                CALL snowfraction( &
-                  lai_ens(iens,np), sai_ens(iens,np), &
-                  z0m(np), zlnd, &
-                  scv_ens(iens,np), snowdp_ens(iens,np), &
-                  fwet_snow_ens(iens,np), sigf_ens(iens,np), &
+                  lai_ens(iens,np), &
+                  sai_ens(iens,np), &
+                  z0m(np), &
+                  zlnd, &
+                  scv_ens(iens,np), &
+                  snowdp_ens(iens,np), &
+                  fwet_snow_local, &
+                  sigf_local, &
                   this%hx_model(iens,np))
             ENDDO
          ENDDO
       ENDIF
 
       IF (.not. DEF_DA) RETURN
-
-      ! Keep the mapped numerator and area denominator on the same valid patches.
-      allocate(filter(numpatch))
-      IF (p_is_worker) filter(:) = all(this%hx_model(1:DEF_DA_ENS_NUM,:) /= spval, dim=1)
-
-      ! Map model-space H(x) to the observation grid.
+#ifndef SinglePoint
       IF (p_is_io) THEN
          CALL allocate_block_data(this%y%grid, area_wgrid)
+      ENDIF
+      ! Calculate sum area
+      IF (p_is_worker) THEN
+         allocate(filter(numpatch))
+         filter = patchtype < 2 .and. &
+                  all(this%hx_model(1:DEF_DA_ENS_NUM,:) /= spval, DIM=1)
+         CALL this%y%mg2p%get_sumarea(area_wgrid, filter)
+      ELSE
+         CALL this%y%mg2p%get_sumarea(area_wgrid)
+      ENDIF
+
+      ! Map patch data to grid
+      IF (p_is_io) THEN
          CALL allocate_block_data(this%y%grid, hx_wgrid, DEF_DA_ENS_NUM)
       ENDIF
-      CALL this%y%mg2p%get_sumarea(area_wgrid, filter)
-      CALL this%y%mg2p%pset2grid(this%hx_model(1:DEF_DA_ENS_NUM,:), hx_wgrid, spv=spval, msk=filter)
-      deallocate(filter)
-
-      ! Extract H(x) at the current observation locations.
-      allocate(this%hx_obs(this%y%nobs, DEF_DA_ENS_NUM))
+      IF (p_is_worker) THEN
+         CALL this%y%mg2p%pset2grid( &
+            this%hx_model(1:DEF_DA_ENS_NUM,:), &
+            hx_wgrid, spv=spval, msk=filter)
+      ELSE
+         dummy_pdata = spval
+         CALL this%y%mg2p%pset2grid( &
+            dummy_pdata, hx_wgrid, spv=spval)
+      ENDIF
+      IF (allocated(filter)) deallocate(filter)
+      IF (.not. allocated(this%hx_obs)) THEN
+         allocate(this%hx_obs(this%y%nobs,DEF_DA_ENS_NUM))
+      ENDIF
+      this%hx_obs = spval
 
       IF (p_is_io) THEN
          allocate(iloc(this%y%nobs))
-         this%hx_obs = spval
-
          ndata = 0
-         DO iobs = 1, this%y%nobs
-            ib = this%y%grid%xblk(this%y%jj(iobs))
-            jb = this%y%grid%yblk(this%y%ii(iobs))
-            il = this%y%grid%xloc(this%y%jj(iobs))
-            jl = this%y%grid%yloc(this%y%ii(iobs))
-            IF (ib /= 0 .and. jb /= 0) THEN
-               IF (gblock%pio(ib,jb) == p_iam_glb) THEN
-                  area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
-                  IF (area_obs > 0 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
-                     ndata = ndata + 1
-                     iloc(ndata) = iobs
-                     this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
-                  ENDIF
-               ENDIF
-            ENDIF
+
+         DO i = 1, this%y%nobs
+            ! Read one-based indices in the observation reference grid
+            ilat = this%y%ii(i)
+            ilon = this%y%jj(i)
+            IF (ilat < 1 .or. ilat > this%y%grid%nlat) CYCLE
+            IF (ilon < 1 .or. ilon > this%y%grid%nlon) CYCLE
+
+            ! Convert reference-grid indices to block indices
+            ib = this%y%grid%xblk(ilon)
+            jb = this%y%grid%yblk(ilat)
+            IF (ib < 1 .or. ib > size(gblock%pio,1)) CYCLE
+            IF (jb < 1 .or. jb > size(gblock%pio,2)) CYCLE
+
+            ! Extract only blocks owned by this IO process
+            IF (gblock%pio(ib,jb) /= p_iam_glb) CYCLE
+            il = this%y%grid%xloc(ilon)
+            jl = this%y%grid%yloc(ilat)
+            IF (.not. allocated(area_wgrid%blk(ib,jb)%val)) CYCLE
+            IF (.not. allocated(hx_wgrid%blk(ib,jb)%val)) CYCLE
+            IF (il < 1 .or. il > size(area_wgrid%blk(ib,jb)%val,1)) CYCLE
+            IF (jl < 1 .or. jl > size(area_wgrid%blk(ib,jb)%val,2)) CYCLE
+
+            ! Normalize the mapped H(x) by the valid patch area
+            area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
+            IF (area_obs <= 0.0_r8) CYCLE
+            IF (any(hx_wgrid%blk(ib,jb)%val(:,il,jl) == spval)) CYCLE
+            ndata = ndata + 1
+            iloc(ndata) = i
+#ifdef USEMPI
+            this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
+#else
+            this%hx_obs(i,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
+#endif
          ENDDO
 
+         ! Send IO-process results to master
 #ifdef USEMPI
          smesg = (/p_iam_glb, ndata/)
-         CALL mpi_send(smesg, 2, MPI_INTEGER, p_address_master, mpi_tag_mesg, p_comm_glb, p_err)
-
+         CALL mpi_send(smesg, 2, MPI_INTEGER, p_address_master, &
+                       mpi_tag_mesg, p_comm_glb, p_err)
          IF (ndata > 0) THEN
-            CALL mpi_send(iloc(1:ndata), ndata, MPI_INTEGER, p_address_master, mpi_tag_data, p_comm_glb, p_err)
-            allocate(tmp_data(ndata, DEF_DA_ENS_NUM))
-            tmp_data = this%hx_obs(1:ndata,:)
-            CALL mpi_send(tmp_data, ndata*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, mpi_tag_data+1, p_comm_glb, p_err)
-            deallocate(tmp_data)
+            CALL mpi_send(iloc(1:ndata), ndata, MPI_INTEGER, &
+                          p_address_master, mpi_tag_data, p_comm_glb, p_err)
+            allocate(dtemp(ndata,DEF_DA_ENS_NUM))
+            dtemp = this%hx_obs(1:ndata,:)
+            CALL mpi_send(dtemp, ndata*DEF_DA_ENS_NUM, MPI_REAL8, &
+                          p_address_master, mpi_tag_data+1, p_comm_glb, p_err)
+            deallocate(dtemp)
          ENDIF
+#endif
          deallocate(iloc)
-         IF (allocated(hx_wgrid%blk  )) deallocate(hx_wgrid%blk  )
+
+         IF (allocated(hx_wgrid%blk)) deallocate(hx_wgrid%blk)
          IF (allocated(area_wgrid%blk)) deallocate(area_wgrid%blk)
       ENDIF
 
+      ! Master: receive results from IO processes
+#ifdef USEMPI
       IF (p_is_master) THEN
          this%hx_obs = spval
-
-         DO ip = 0, p_np_io - 1
-            CALL mpi_recv(rmesg, 2, MPI_INTEGER, MPI_ANY_SOURCE, mpi_tag_mesg, p_comm_glb, p_stat, p_err)
-
+         DO ip = 0, p_np_io-1
+            CALL mpi_recv(rmesg, 2, MPI_INTEGER, MPI_ANY_SOURCE, &
+                          mpi_tag_mesg, p_comm_glb, p_stat, p_err)
             ndata = rmesg(2)
+            isrc = rmesg(1)
             IF (ndata > 0) THEN
-               allocate(tmp_idx(ndata))
-               allocate(tmp_data(ndata, DEF_DA_ENS_NUM))
-
-               isrc = rmesg(1)
-               CALL mpi_recv(tmp_idx, ndata, MPI_INTEGER, isrc, mpi_tag_data, p_comm_glb, p_stat, p_err)
-               CALL mpi_recv(tmp_data, ndata*DEF_DA_ENS_NUM, MPI_REAL8, isrc, mpi_tag_data+1, p_comm_glb, p_stat, p_err)
-               this%hx_obs(tmp_idx,:) = tmp_data
-
-               deallocate(tmp_idx)
-               deallocate(tmp_data)
+               allocate(itemp(ndata))
+               allocate(dtemp(ndata,DEF_DA_ENS_NUM))
+               CALL mpi_recv(itemp, ndata, MPI_INTEGER, isrc, &
+                             mpi_tag_data, p_comm_glb, p_stat, p_err)
+               CALL mpi_recv(dtemp, ndata*DEF_DA_ENS_NUM, MPI_REAL8, isrc, &
+                             mpi_tag_data+1, p_comm_glb, p_stat, p_err)
+               this%hx_obs(itemp,:) = dtemp
+               deallocate(itemp)
+               deallocate(dtemp)
             ENDIF
          ENDDO
       ENDIF
-      CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
+      CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, &
+                     p_address_master, p_comm_glb, p_err)
+#endif
 #endif
 
-END SUBROUTINE MR_forward
+   END SUBROUTINE MR_forward
 
 !-----------------------------------------------------------------------------
 
@@ -247,33 +293,32 @@ END SUBROUTINE MR_forward
 
 !-----------------------------------------------------------------------------
 
- SUBROUTINE MR_set_init(this, configs)
+   SUBROUTINE MR_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(MR_set_type),   intent(inout) :: this
+      class(MR_set_type), intent(inout)   :: this
       type(MR_config_type), intent(in)    :: configs(:)
-
-      integer                             :: i
+      integer                             :: is
 !-----------------------------------------------------------------------------
-      CALL this%clear()
-      IF (allocated(this%sensors)) deallocate(this%sensors)
-      IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
-
-      this%nsensor = 0
-      this%nobs = 0
-      IF (size(configs) == 0) RETURN
-
+      IF (allocated(this%sensors)) THEN
+         DO is = 1, size(this%sensors)
+            CALL this%sensors(is)%clear()
+         ENDDO
+         deallocate(this%sensors)
+      ENDIF
+      IF (allocated(this%cfgs)) deallocate(this%cfgs)
       this%nsensor = size(configs)
-
-      allocate(this%cfgs(size(configs)))
-      allocate(this%sensors(size(configs)))
-      DO i = 1, size(configs)
-         this%cfgs(i) = configs(i)
-         CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
-            this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%istream)
+      this%nobs = 0
+      IF (this%nsensor == 0) RETURN
+      allocate(this%cfgs(this%nsensor), this%sensors(this%nsensor))
+      this%cfgs = configs
+      DO is = 1, this%nsensor
+         CALL this%sensors(is)%init( &
+            this%cfgs(is)%source_name, this%cfgs(is)%sensor_name, &
+            this%cfgs(is)%var_name, this%cfgs(is)%istream)
       ENDDO
 
-END SUBROUTINE MR_set_init
+   END SUBROUTINE MR_set_init
 
 !-----------------------------------------------------------------------------
 
