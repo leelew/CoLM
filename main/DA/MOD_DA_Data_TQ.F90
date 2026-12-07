@@ -14,8 +14,8 @@ MODULE MOD_DA_Data_TQ
 !   3. Prepare: Select nearby valid observations for each target patch and
 !      convert error standard deviations to localized variances for LETKF.
 !   4. Save: Copy INSITU model-space H(x) into the shared diagnostic arrays.
-!   5. Clear: Release current observations and H(x), retaining source
-!      configurations and site-to-patch mappings for subsequent forward calls.
+!   5. Clear: Release current observations, local mappings, and H(x), retaining
+!      source configurations for subsequent forward calls.
 !
 ! SUPPORTED:
 !   INSITU:
@@ -32,7 +32,6 @@ MODULE MOD_DA_Data_TQ
    USE MOD_Precision
    USE MOD_LandPatch
    USE MOD_Namelist
-   USE MOD_Pixelset
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
@@ -81,11 +80,10 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE TQ_type_init(this, pixelset, configs)
+   SUBROUTINE TQ_type_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(TQ_type), intent(inout)         :: this
-      type(pixelset_type), intent(in)       :: pixelset
       type(TQ_config_type), intent(in)      :: configs(:)
 
       integer                               :: i
@@ -113,7 +111,7 @@ CONTAINS
          insitu_configs(iinsitu)%sensor_name = configs(i)%sensor_name
          insitu_configs(iinsitu)%var_name = configs(i)%var_name
       ENDDO
-      CALL this%insitu%init(pixelset, insitu_configs)
+      CALL this%insitu%init(insitu_configs)
       this%use_insitu = ninsitu > 0
 
    END SUBROUTINE TQ_type_init

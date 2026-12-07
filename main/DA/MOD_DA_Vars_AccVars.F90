@@ -199,9 +199,11 @@ SUBROUTINE acc_DA_hist_1d(var, s)
 
 !-----------------------------------------------------------------------------
       IMPLICIT NONE
-      real(r8), intent(in) :: var(:)
-      real(r8), intent(inout) :: s(:)
-      integer :: i
+      real(r8), intent(in)    :: var(:)
+      real(r8), intent(inout) :: s  (:)
+
+      integer                 :: i
+!-----------------------------------------------------------------------------
       DO i = 1, SIZE(var)
          IF (var(i) /= spval) THEN
             IF (s(i) /= spval) THEN

@@ -310,14 +310,17 @@ OBJS_MAIN = \
 				MOD_DA_Data_SiteType.o                    \
 				MOD_DA_Data_PseudoType.o                  \
 				MOD_DA_Data_PM.o                          \
+				MOD_DA_Data_MR.o                          \
 				MOD_DA_Data_INSITU.o                      \
 				MOD_DA_Data_ST.o                          \
 				MOD_DA_Data_TQ.o                          \
+				MOD_DA_Data_SNOW.o                        \
 				MOD_DA_Assim_TQ.o                         \
 				MOD_DA_Data_ANATQ.o                       \
 				MOD_DA_Data_SM.o                          \
 				MOD_DA_Assim_SM.o                         \
 				MOD_DA_Assim_ST.o                         \
+				MOD_DA_Assim_SNOW.o                       \
 				MOD_Opt_Baseflow.o                        \
 				MOD_ParameterOptimization.o               \
 				MOD_AssimStomataConductance.o             \
@@ -405,7 +408,6 @@ MOD_Grid_RiverLakeHistRoute.o: MOD_Grid_RiverLakeHistShard.o MOD_Grid_Reservoir.
 MOD_Grid_RiverLakeTimeVars.o: MOD_Grid_RiverLakeBifurcation.o MOD_Grid_RiverLakeLevee.o
 MOD_Vars_TimeVariables.o: MOD_Grid_RiverLakeTimeVars.o
 MOD_Grid_RiverLakeFlow.o: MOD_Grid_RiverLakeHist.o
-MOD_DA_Assim_SNOW.o: MOD_SnowLayersCombineDivide.o
 
 OBJS_MAIN_T = $(addprefix .bld/,${OBJS_MAIN})
 

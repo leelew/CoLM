@@ -66,7 +66,7 @@ CONTAINS
                configs(is)%istream     = i
             ENDIF
          ENDDO
-         CALL tq_tref%init(landpatch, configs)
+         CALL tq_tref%init(configs)
          deallocate(configs)
       ENDIF
 
@@ -82,7 +82,7 @@ CONTAINS
                configs(is)%istream     = i
             ENDIF
          ENDDO
-         CALL tq_qref%init(landpatch, configs)
+         CALL tq_qref%init(configs)
          deallocate(configs)
       ENDIF
 

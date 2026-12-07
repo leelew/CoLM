@@ -29,7 +29,6 @@ MODULE MOD_DA_Data_ST
 !-----------------------------------------------------------------------------
    USE MOD_Precision
    USE MOD_Namelist
-   USE MOD_Pixelset
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
@@ -86,11 +85,10 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_init(this, pixelset, configs)
+   SUBROUTINE ST_type_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(ST_type),       intent(inout) :: this
-      type(pixelset_type),  intent(in)    :: pixelset
       type(ST_config_type), intent(in)    :: configs(:)
 
       integer                             :: i, ipm, npm
@@ -119,10 +117,11 @@ CONTAINS
                pm_configs(ipm)%sensor_name = configs(i)%sensor_name
                pm_configs(ipm)%var_name    = configs(i)%var_name
                pm_configs(ipm)%fghz        = configs(i)%fghz
+               pm_configs(ipm)%istream     = configs(i)%istream
             ENDIF
          ENDDO
 
-         CALL this%pm%init(pixelset, pm_configs)
+         CALL this%pm%init(pm_configs)
 
          deallocate(pm_configs)
       ENDIF

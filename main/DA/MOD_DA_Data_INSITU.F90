@@ -14,15 +14,14 @@ MODULE MOD_DA_Data_INSITU
 !   network name selects the dataset, while the variable selects H(x).
 !
 ! WORKFLOW:
-!   1. Init: Store the stream configuration. Initialize SiteType to read the
-!      site table and build the site-to-patch mapping.
-!   2. Forward: Read current observations through SiteType when needed. Apply
+!   1. Init: Store the stream configuration in SiteType.
+!   2. Forward: Read and locate current observations through SiteType. Apply
 !      the selected operator to compute H(x) on local patches. For
 !      assimilation, extract H(x) at the mapped site patches and share
 !      observation-space H(x) across all processes. For multiple streams,
 !      concatenate observations and matching H(x).
-!   3. Clear: Release current observations and H(x), retaining the stream
-!      configuration, site table, and site-to-patch mapping.
+!   3. Clear: Release current observations, local mapping, and H(x), retaining
+!      the stream configuration.
 !
 ! SUPPORTED:
 !   2MT:
@@ -38,7 +37,6 @@ MODULE MOD_DA_Data_INSITU
    USE MOD_Precision
    USE MOD_LandPatch
    USE MOD_Namelist
-   USE MOD_Pixelset
    USE MOD_Vars_Global
    USE MOD_Vars_1DForcing
    USE MOD_SPMD_Task
@@ -52,14 +50,14 @@ MODULE MOD_DA_Data_INSITU
    type :: INSITU_type
 
       real(r8), allocatable                    :: hx_model(:,:)                     ! Model-space H(x) on local patches
-      type(site_obs_type)                      :: y                                 ! Observations, site table, and patch mapping
+      type(site_obs_type)                      :: y                                 ! Current observations and local patch mapping
       real(r8), allocatable                    :: hx_obs(:,:)                       ! Observation-space ensemble H(x)
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => INSITU_init         ! Initialize the observation reader and patch mapping
+      procedure, PUBLIC                        :: init       => INSITU_init         ! Initialize the observation stream configuration
       procedure, PUBLIC                        :: forward    => INSITU_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                        :: clear      => INSITU_clear        ! Clear current observations and H(x), retaining the mapping
+      procedure, PUBLIC                        :: clear      => INSITU_clear        ! Clear current observations, mapping, and H(x)
 
    END type INSITU_type
 
@@ -105,16 +103,15 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_init(this, pixelset, source_name, sensor_name, var_name)
+   SUBROUTINE INSITU_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
       class(INSITU_type), intent(inout)        :: this
-      type(pixelset_type), intent(in)          :: pixelset
       character(len=*), intent(in)             :: source_name
       character(len=*), intent(in)             :: sensor_name
       character(len=*), intent(in)             :: var_name
 
-      CALL this%y%init(pixelset, source_name, sensor_name, var_name)
+      CALL this%y%init(source_name, sensor_name, var_name)
 
    END SUBROUTINE INSITU_init
 
@@ -128,7 +125,6 @@ CONTAINS
       real(r8), intent(in)                     :: deltim
 
       integer                                  :: iobs                              ! Observation index
-      integer                                  :: isite                             ! Site-table index
       integer                                  :: np                                ! Local patch index
       integer                                  :: iens                              ! Ensemble member index
       real(r8)                                 :: tc                                ! 2 m air temperature [degrees Celsius]
@@ -138,7 +134,7 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
-      ! Read observations until clear is called at the end of the time step.
+      ! Read current observations and locate their local patches.
       CALL this%y%read(idate, deltim)
       IF (this%y%nobs == 0) RETURN
 
@@ -194,12 +190,10 @@ CONTAINS
 
       IF (p_is_worker .and. numpatch > 0) THEN
          DO iobs = 1, this%y%nobs
-            isite = this%y%isite(iobs)
-            IF (this%y%site_iworker(isite) == p_iam_glb) THEN
-               np = this%y%site_iworker_ipatch(isite)
-               this%hx_obs(iobs,:) = this%hx_model(1:DEF_DA_ENS_NUM, np)
-               owner(iobs) = 1
-            ENDIF
+            np = this%y%ipatch(iobs)
+            IF (np == -1) CYCLE
+            this%hx_obs(iobs,:) = this%hx_model(1:DEF_DA_ENS_NUM, np)
+            owner(iobs) = 1
          ENDDO
       ENDIF
 
@@ -235,11 +229,10 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_init(this, pixelset, configs)
+   SUBROUTINE INSITU_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(INSITU_set_type),    intent(inout) :: this
-      type(pixelset_type),      intent(in)     :: pixelset
       type(INSITU_config_type),  intent(in)    :: configs(:)
 
       integer                                  :: i
@@ -258,7 +251,7 @@ CONTAINS
       this%nsensor = size(configs)
       allocate(this%sensors(this%nsensor))
       DO i = 1, this%nsensor
-         CALL this%sensors(i)%init(pixelset, configs(i)%source_name, &
+         CALL this%sensors(i)%init(configs(i)%source_name, &
             configs(i)%sensor_name, configs(i)%var_name)
       ENDDO
 

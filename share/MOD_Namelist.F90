@@ -612,6 +612,10 @@ MODULE MOD_Namelist
 !    Sensor frequency in GHz used by observation operators when needed.
 !    Mainly used by passive-microwave brightness temperature operators.
 !
+! DEF_DA_OBS_RES(:)
+!    Target aggregation grid interval in degrees for each PM/MR stream.
+!    The same interval is used for longitude and latitude.
+!
 ! DEF_DA_ENS_NUM
 !    Number of perturbed ensemble members.
 !
@@ -626,6 +630,10 @@ MODULE MOD_Namelist
 !
 ! DEF_DA_OPERATOR_EM_ROUGH
 !    Surface roughness model option used by the emission model
+!
+! DEF_DA_OPERATOR_EM_VEG
+!    Vegetation optical depth: 0=Wigneron, 1=Jackson, 2=Kirdyashev.
+!    All options use the existing canopy single-scattering albedo.
 !
 ! DEF_DA_ASSIM_*_DRES
 !    Search radius used to select observations around each target patch.
@@ -645,6 +653,7 @@ MODULE MOD_Namelist
    character(len=16)  :: DEF_DA_OBS_VAR(10)        = ''
    character(len=16)  :: DEF_DA_OBS_TARGET(10)     = ''
    real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 1.4
+   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.1_r8
 
    integer            :: DEF_DA_ENS_NUM            = 20
    logical            :: DEF_DA_ENS_SM             = .false.
@@ -653,6 +662,7 @@ MODULE MOD_Namelist
 
    integer            :: DEF_DA_OPERATOR_EM_DIEL   = 3
    integer            :: DEF_DA_OPERATOR_EM_ROUGH  = 2
+   integer            :: DEF_DA_OPERATOR_EM_VEG    = 0
 
    real(r8)           :: DEF_DA_ASSIM_SM_DRES      = 0.4
    real(r8)           :: DEF_DA_ASSIM_SM_LOCR      = 40.0
@@ -1529,12 +1539,14 @@ CONTAINS
       DEF_DA_OBS_VAR,                         &
       DEF_DA_OBS_TARGET,                      &
       DEF_DA_OBS_FGHZ,                        &
+      DEF_DA_OBS_RES,                         &
       DEF_DA_ENS_NUM,                         &
       DEF_DA_ENS_SM,                          &
       DEF_DA_ENS_SNOW,                        &
       DEF_DA_ENS_SOILPARAM,                   &
       DEF_DA_OPERATOR_EM_DIEL,                &
       DEF_DA_OPERATOR_EM_ROUGH,               &
+      DEF_DA_OPERATOR_EM_VEG,                 &
       DEF_DA_ASSIM_SM_DRES,                   &
       DEF_DA_ASSIM_SM_LOCR,                   &
       DEF_DA_ASSIM_SM_INFL,                   &
@@ -2344,11 +2356,13 @@ ENDIF
       CALL mpi_bcast (DEF_DA_OBS_VAR                         ,160 ,mpi_character ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_OBS_TARGET                      ,160 ,mpi_character ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_OBS_FGHZ                        ,10  ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_OBS_RES                         ,10  ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ENS_NUM                         ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ENS_SM                          ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ENS_SOILPARAM                   ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_OPERATOR_EM_DIEL                ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_OPERATOR_EM_ROUGH               ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_OPERATOR_EM_VEG                 ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SM_DRES                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SM_LOCR                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SM_INFL                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)

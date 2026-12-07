@@ -51,7 +51,6 @@ MODULE MOD_DA_Data_PM
    USE MOD_Namelist
    USE MOD_NetCDFSerial
    USE MOD_SPMD_Task
-   USE MOD_Pixelset
    USE MOD_TimeManager
    USE MOD_DA_Data_GridType
    USE MOD_DA_Operator_EM
@@ -83,6 +82,7 @@ MODULE MOD_DA_Data_PM
       character(len=32)                   :: sensor_name
       character(len=16)                   :: var_name
       real(r8)                            :: fghz
+      integer                             :: istream
 
    END type PM_config_type
 
@@ -117,17 +117,17 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_init(this, pixelset, source_name, sensor_name, var_name, fghz)
+   SUBROUTINE PM_init(this, source_name, sensor_name, var_name, fghz, istream)
 
 !-----------------------------------------------------------------------------
       class(PM_type),      intent(inout)  :: this
-      type(pixelset_type), intent(in)     :: pixelset
       character(len=*),    intent(in)     :: source_name
       character(len=*),    intent(in)     :: sensor_name
       character(len=*),    intent(in)     :: var_name
       real(r8),            intent(in)     :: fghz
+      integer,             intent(in)     :: istream
 !-----------------------------------------------------------------------------
-      CALL this%y%init(pixelset, source_name, sensor_name, var_name)
+      CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
       this%fghz = fghz
 
    END SUBROUTINE PM_init
@@ -211,7 +211,7 @@ CONTAINS
                         snowdp_ens(iens,np),                                                          &
                         lai_ens(iens,np), sai_ens(iens,np),                                           &
                         wf_clay(:,np), wf_sand(:,np), wf_silt(:,np),                                  &
-                        BD_all(:,np), porsl_ens(:,iens,np),                                                    &
+                        BD_all(:,np), porsl_ens(:,iens,np),                                           &
                         theta_part(np)%val(ipart), this%fghz,                                         &
                         tb_part(1), tb_part(2))
 
@@ -337,11 +337,10 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_init(this, pixelset, configs)
+   SUBROUTINE PM_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type),   intent(inout) :: this
-      type(pixelset_type),  intent(in)    :: pixelset
       type(PM_config_type), intent(in)    :: configs(:)
 
       integer                             :: i
@@ -359,8 +358,8 @@ CONTAINS
       allocate(this%sensors(size(configs)))
       DO i = 1, size(configs)
          this%cfgs(i) = configs(i)
-         CALL this%sensors(i)%init(pixelset, this%cfgs(i)%source_name, &
-            this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%fghz)
+         CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
+            this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%fghz, this%cfgs(i)%istream)
       ENDDO
 
    END SUBROUTINE PM_set_init

@@ -6,35 +6,29 @@ MODULE MOD_DA_Data_SiteType
 ! DESCRIPTION:
 !   Site observation derived type for data assimilation.
 !
-!   A site_obs_type represents one station-network observation stream. It
-!   stores the station table, the site-to-patch spatial mapping, and
-!   per-timestep observation vectors.
+!   A site_obs_type represents one in-situ observation stream. It stores
+!   per-timestep observation vectors and their local patch indices.
 !
 !   Source-specific modules for SYNOP, ISMN, SNOTEL, etc build on this type to
 !   share storage and search logic. Observation variables include screen-level
 !   temperature and humidity, soil moisture, soil temperature, and snow depth.
 !
 ! WORKFLOW:
-!   1. Init: Read and broadcast the station table, locate each site in the
-!      model pixel grid, and retain the worker and first patch found in the
-!      containing pixel. Build this site-to-patch mapping once.
+!   1. Init: Store the observation source, sensor, and variable names.
 !   2. Read: Read and broadcast observation vectors, select records within the
-!      current time step and model domain, and discard records with invalid
-!      site indices or unmapped sites.
-!   3. Clear: Release the current observation vectors while retaining the
-!      station table and spatial mapping for subsequent time steps.
+!      current time step and model domain, then map their coordinates to
+!      local patches. All ranks retain the same observation order.
+!   3. Map: Locate each observation in the model pixel grid and retain the
+!      first local patch containing that pixel; use -1 when not found.
+!   4. Clear: Release current observations and their local patch mapping.
 !
 ! FILE CONVENTIONS:
 !   Files are located under <DEF_DA_OBS_DIR>/<sensor>/.
 !
-!   sites.nc defines the station table using 'latitude' and 'longitude'. Its
-!   row order provides a fixed index for each site. This table is used to
-!   build the mapping from station locations to model patches.
-!
-!   <var_name>_YYYY_MM_DD_HH.nc stores observations for each time period as
-!   vectors of station records. Each record contains 'latitude', 'longitude',
-!   'time', 'isite', <var_name>, and 'r'. The row index 'isite' locates the
-!   station in sites.nc, linking each observation to its mapped model patch.
+!   <var_name>_YYYY_MM_DD_HH.nc stores observation vectors with 'latitude',
+!   'longitude', 'time', <var_name>, and 'sigma'. Coordinates are in degrees;
+!   'time' is seconds since the beginning of the current UTC day, and 'sigma'
+!   is the observation error standard deviation in the observed units.
 !
 ! SUPPORTED:
 !   +--------+----------+----------------------+--------------------------+
@@ -57,11 +51,12 @@ MODULE MOD_DA_Data_SiteType
    USE MOD_SPMD_Task
    USE MOD_Namelist
    USE MOD_NetCDFSerial
-   USE MOD_Pixelset
+   USE MOD_LandPatch, only: landpatch
    USE MOD_Pixel
    USE MOD_Mesh
    USE MOD_Vars_Global
    USE MOD_TimeManager
+   USE MOD_Utils
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
@@ -73,14 +68,8 @@ MODULE MOD_DA_Data_SiteType
       character(len=32)                   :: sensor_name = ''          ! E.g., "SYNOP", "SNOTEL"
       character(len=16)                   :: var_name    = ''          ! NetCDF variable name, e.g., "tref", "qref"
 
-      integer                             :: nsite                     ! Number of sites in sites.nc
-      real(r8), allocatable               :: site_lat(:)               ! Site latitude 
-      real(r8), allocatable               :: site_lon(:)               ! Site longitude 
-      integer,  allocatable               :: site_iworker(:)           ! Global rank of worker owning the site
-      integer,  allocatable               :: site_iworker_ipatch(:)    ! Local patch index on the owning worker
-
       integer                             :: nobs                      ! Number of selected observations
-      integer,  allocatable               :: isite(:)                  ! Row index in sites.nc for each observation
+      integer,  allocatable               :: ipatch(:)                 ! Local patch for each observation; -1 if not found
       real(r8), allocatable               :: lat(:)                    ! Latitude of each observation 
       real(r8), allocatable               :: lon(:)                    ! Longitude of each observation 
       real(r8), allocatable               :: time(:)                   ! UTC time of each observation [s since begin of current day]
@@ -89,9 +78,10 @@ MODULE MOD_DA_Data_SiteType
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init   => site_obs_init   ! Read sites and build site-to-patch map
-      procedure, PUBLIC                   :: read   => site_obs_read   ! Read observations for this time step
-      procedure, PUBLIC                   :: clear  => site_obs_clear  ! Clear per-timestep data (keep site table)
+      procedure, PUBLIC                   :: init   => site_obs_init   ! Store observation stream configuration
+      procedure, PUBLIC                   :: read   => site_obs_read   ! Read and map current observations
+      procedure, PRIVATE                  :: map    => site_obs_map    ! Locate observations on local patches
+      procedure, PUBLIC                   :: clear  => site_obs_clear  ! Clear current observations and mapping
 
    END type site_obs_type
 
@@ -101,100 +91,18 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE site_obs_init(this, pixelset, source_name, sensor_name, var_name)
+   SUBROUTINE site_obs_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
       class(site_obs_type), intent(inout) :: this                      ! Site observation collection
-      type(pixelset_type),  intent(in)    :: pixelset                  ! Local pixel sets used for site-to-patch mapping
       character(len=*),     intent(in)    :: source_name               ! Observation source name
       character(len=*),     intent(in)    :: sensor_name               ! Sensor or station network name
       character(len=*),     intent(in)    :: var_name                  ! Observation variable name
-
-      character(len=256)                  :: site_file_name            ! Path to sites.nc
-      integer                             :: i                         ! Site index
-      integer                             :: np                        ! Local patch index
-      integer                             :: ie                        ! Local mesh element index
-      integer                             :: ipxl                      ! Pixel index within the mesh element
-      integer                             :: ipxstt                    ! First pixel index of the patch in the mesh element
-      integer                             :: ipxend                    ! Last pixel index of the patch in the mesh element
-      integer                             :: ilat                      ! Latitude index in the shared pixel grid
-      integer                             :: ilon                      ! Longitude index in the shared pixel grid
-      integer, allocatable                :: site_pixel_ilat(:)        ! Site pixel latitude indices; -1 if not found
-      integer, allocatable                :: site_pixel_ilon(:)        ! Site pixel longitude indices; -1 if not found
 !-----------------------------------------------------------------------------
-      ! Initialize the observation stream.
+      CALL this%clear()
       this%source_name = source_name
       this%sensor_name = sensor_name
       this%var_name = var_name
-      this%nobs = 0
-
-      ! Read and broadcast site coordinates.
-      site_file_name = trim(DEF_DA_OBS_DIR)//'/'//trim(this%sensor_name)//'/sites.nc'
-      CALL ncio_read_bcast_serial(site_file_name, 'latitude',  this%site_lat)
-      CALL ncio_read_bcast_serial(site_file_name, 'longitude', this%site_lon)
-      this%nsite = size(this%site_lat)
-      IF (this%nsite == 0) RETURN
-
-      ! Locate each site in the shared pixel grid.
-      allocate(site_pixel_ilat(this%nsite))
-      allocate(site_pixel_ilon(this%nsite))
-      site_pixel_ilat(:) = -1
-      site_pixel_ilon(:) = -1
-
-      IF (p_is_master) THEN
-         DO i = 1, this%nsite
-            DO ilat = 1, pixel%nlat
-               IF (pixel%lat_s(ilat) <= this%site_lat(i) .and. &
-                  pixel%lat_n(ilat) >  this%site_lat(i)) THEN
-                  site_pixel_ilat(i) = ilat
-               ENDIF
-            ENDDO
-            DO ilon = 1, pixel%nlon
-               IF (pixel%lon_w(ilon) <= this%site_lon(i) .and. &
-                  pixel%lon_e(ilon) >  this%site_lon(i)) THEN
-                  site_pixel_ilon(i) = ilon
-               ENDIF
-            ENDDO
-         ENDDO
-      ENDIF
-#ifdef USEMPI
-      CALL mpi_bcast(site_pixel_ilat, this%nsite, MPI_INTEGER, p_address_master, p_comm_glb, p_err)
-      CALL mpi_bcast(site_pixel_ilon, this%nsite, MPI_INTEGER, p_address_master, p_comm_glb, p_err)
-#endif
-
-      ! Find the patch containing each site's pixel.
-      allocate(this%site_iworker        (this%nsite))
-      allocate(this%site_iworker_ipatch (this%nsite))
-      this%site_iworker       (:) = -1
-      this%site_iworker_ipatch(:) = -1
-
-      IF (p_is_worker) THEN
-         DO i = 1, this%nsite
-            IF (site_pixel_ilat(i) == -1 .or. site_pixel_ilon(i) == -1) CYCLE
-
-            patch_loop: DO np = 1, pixelset%nset
-               ie = pixelset%ielm(np)
-               ipxstt = pixelset%ipxstt(np)
-               ipxend = pixelset%ipxend(np)
-
-               DO ipxl = ipxstt, ipxend
-                  IF (mesh(ie)%ilat(ipxl) /= site_pixel_ilat(i)) CYCLE
-                  IF (mesh(ie)%ilon(ipxl) /= site_pixel_ilon(i)) CYCLE
-
-                  this%site_iworker(i)        = p_iam_glb
-                  this%site_iworker_ipatch(i) = np
-                  EXIT patch_loop
-               ENDDO
-            ENDDO patch_loop
-         ENDDO
-      ENDIF
-
-      ! Share the site-to-patch mapping across all ranks.
-#ifdef USEMPI
-      CALL mpi_allreduce(MPI_IN_PLACE, this%site_iworker,        this%nsite, MPI_INTEGER, MPI_MAX, p_comm_glb, p_err)
-      CALL mpi_allreduce(MPI_IN_PLACE, this%site_iworker_ipatch, this%nsite, MPI_INTEGER, MPI_MAX, p_comm_glb, p_err)
-#endif
-      deallocate(site_pixel_ilat, site_pixel_ilon)
 
    END SUBROUTINE site_obs_init
 
@@ -205,12 +113,12 @@ CONTAINS
 !-----------------------------------------------------------------------------
       class(site_obs_type), intent(inout) :: this
 !-----------------------------------------------------------------------------
-      IF (allocated(this%isite)) deallocate(this%isite)
-      IF (allocated(this%lat  )) deallocate(this%lat  )
-      IF (allocated(this%lon  )) deallocate(this%lon  )
-      IF (allocated(this%time )) deallocate(this%time )
-      IF (allocated(this%y    )) deallocate(this%y    )
-      IF (allocated(this%sigma)) deallocate(this%sigma)
+      IF (allocated(this%ipatch)) deallocate(this%ipatch)
+      IF (allocated(this%lat   )) deallocate(this%lat   )
+      IF (allocated(this%lon   )) deallocate(this%lon   )
+      IF (allocated(this%time  )) deallocate(this%time  )
+      IF (allocated(this%y     )) deallocate(this%y     )
+      IF (allocated(this%sigma )) deallocate(this%sigma )
       this%nobs = 0
 
    END SUBROUTINE site_obs_clear
@@ -224,8 +132,8 @@ CONTAINS
       integer,              intent(in)    :: idate(3)
       real(r8),             intent(in)    :: deltim
 
-      integer                             :: i
       integer                             :: sdate(3)                  ! Timestep start time adjusted to the beginning of step
+      integer                             :: i                         ! Observation index
       integer                             :: month, mday, hour         ! Calendar month, day of month, and UTC hour
       character(len=4)                    :: yearstr                   ! YYYY string for file name
       character(len=2)                    :: monthstr                  ! MM string for file name
@@ -238,8 +146,7 @@ CONTAINS
       real(r8), allocatable               :: time(:)                   ! Raw obs times [s since current UTC day]
       real(r8), allocatable               :: y(:)                      ! Raw obs values
       real(r8), allocatable               :: sigma(:)                  ! Raw obs error standard deviation
-      integer,  allocatable               :: isite(:)                  ! Raw obs site index in sites.nc
-      logical,  allocatable               :: valid(:)                  ! Mask for obs inside time window and domain with mapped sites
+      logical,  allocatable               :: valid(:)                  ! Mask for obs inside time window and domain
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
@@ -253,53 +160,44 @@ CONTAINS
       write (daystr,   '(I2.2)') mday
       write (hourstr,  '(I2.2)') hour
 
-      IF (DEF_DA_ENS_SNOW) THEN
-         ! Use the daily snow observation file labeled 10:00
-         obs_file_name = trim(DEF_DA_OBS_DIR)//'/'//trim(this%sensor_name)//'/'// &
-            trim(this%var_name)//'_'//trim(yearstr)//'_'//trim(monthstr)//'_'// &
-            trim(daystr)//'_10.nc'
-      ELSE
-         ! Use the observation file for the current DA window
-         obs_file_name = trim(DEF_DA_OBS_DIR)//'/'//trim(this%sensor_name)//'/'// &
-            trim(this%var_name)//'_'//trim(yearstr)//'_'//trim(monthstr)//'_'// &
-            trim(daystr)//'_'//trim(hourstr)//'.nc'
-      ENDIF
+      ! Use the hourly observation file for the current DA window.
+      obs_file_name = trim(DEF_DA_OBS_DIR)//'/'//trim(this%sensor_name)//'/'// &
+         trim(this%var_name)//'_'//trim(yearstr)//'_'//trim(monthstr)//'_'// &
+         trim(daystr)//'_'//trim(hourstr)//'.nc'
       inquire (file=trim(obs_file_name), exist=exists_file)
 
       IF (exists_file) THEN
          CALL ncio_read_bcast_serial(obs_file_name, 'latitude',          lat  )
          CALL ncio_read_bcast_serial(obs_file_name, 'longitude',         lon  )
          CALL ncio_read_bcast_serial(obs_file_name, 'time',              time )
-         CALL ncio_read_bcast_serial(obs_file_name, 'isite',             isite)
          CALL ncio_read_bcast_serial(obs_file_name, trim(this%var_name), y    )
          CALL ncio_read_bcast_serial(obs_file_name, 'sigma',             sigma)
 
+         lon = modulo(lon+180.0_r8,360.0_r8) - 180.0_r8
          allocate(valid(size(time)))
          valid = time >= sdate(3)          .and.  &
             time <  sdate(3) + deltim      .and.  &
-            lat  >= DEF_domain%edges       .and.  &
-            lat  <= DEF_domain%edgen       .and.  &
-            lon  >= DEF_domain%edgew       .and.  &
-            lon  <= DEF_domain%edgee       
-         DO i = 1, size(valid)
-            IF (valid(i)) valid(i) = this%site_iworker(isite(i)) /= -1
+            lat  >= DEF_domain%edges      .and.  &
+            lat  <= DEF_domain%edgen
+         DO i = 1, size(lon)
+            valid(i) = valid(i) .and. lon_between_floor(lon(i),DEF_domain%edgew,DEF_domain%edgee)
          ENDDO
          this%nobs = count(valid)
 
          IF (this%nobs > 0) THEN
-            allocate(this%isite (this%nobs))
             allocate(this%lat   (this%nobs))
             allocate(this%lon   (this%nobs))
             allocate(this%time  (this%nobs))
             allocate(this%y     (this%nobs))
             allocate(this%sigma (this%nobs))
 
-            this%isite = pack(isite, valid)
             this%lat   = pack(lat,   valid)
             this%lon   = pack(lon,   valid)
             this%time  = pack(time,  valid)
             this%y     = pack(y,     valid)
             this%sigma = pack(sigma, valid)
+
+            CALL this%map()
          ENDIF
 
          IF (allocated(valid)) deallocate(valid)
@@ -308,7 +206,6 @@ CONTAINS
          IF (allocated(time )) deallocate(time )
          IF (allocated(y    )) deallocate(y    )
          IF (allocated(sigma)) deallocate(sigma)
-         IF (allocated(isite)) deallocate(isite)
       ENDIF
 
       IF (p_is_master) THEN
@@ -320,6 +217,79 @@ CONTAINS
       ENDIF
 
    END SUBROUTINE site_obs_read
+
+!-----------------------------------------------------------------------------
+
+   SUBROUTINE site_obs_map(this)
+
+!-----------------------------------------------------------------------------
+      class(site_obs_type), intent(inout) :: this                      ! Current observation vectors and local mapping
+
+      integer                             :: iobs                      ! Observation index
+      integer                             :: np                        ! Local patch index
+      integer                             :: ie                        ! Local mesh element index
+      integer                             :: ipxl                      ! Pixel index within the mesh element
+      integer                             :: ipxstt                    ! First pixel index of the patch in the mesh element
+      integer                             :: ipxend                    ! Last pixel index of the patch in the mesh element
+      integer                             :: ilat                      ! Latitude index in the shared pixel grid
+      integer                             :: ilon                      ! Longitude index in the shared pixel grid
+      integer, allocatable                :: pixel_ilat(:)             ! Observation pixel latitude indices; -1 if not found
+      integer, allocatable                :: pixel_ilon(:)             ! Observation pixel longitude indices; -1 if not found
+!-----------------------------------------------------------------------------
+      allocate(this%ipatch(this%nobs))
+      allocate(pixel_ilat(this%nobs), pixel_ilon(this%nobs))
+      this%ipatch = -1
+      pixel_ilat = -1
+      pixel_ilon = -1
+
+      ! Locate current observations in the shared pixel grid.
+      IF (p_is_master) THEN
+         DO iobs = 1, this%nobs
+            DO ilat = 1, pixel%nlat
+               IF (pixel%lat_s(ilat) <= this%lat(iobs) .and. &
+                  pixel%lat_n(ilat) >  this%lat(iobs)) THEN
+                  pixel_ilat(iobs) = ilat
+                  EXIT
+               ENDIF
+            ENDDO
+            DO ilon = 1, pixel%nlon
+               IF (lon_between_floor(this%lon(iobs),pixel%lon_w(ilon),pixel%lon_e(ilon))) THEN
+                  pixel_ilon(iobs) = ilon
+                  EXIT
+               ENDIF
+            ENDDO
+         ENDDO
+      ENDIF
+#ifdef USEMPI
+      CALL mpi_bcast(pixel_ilat, this%nobs, MPI_INTEGER, p_address_master, p_comm_glb, p_err)
+      CALL mpi_bcast(pixel_ilon, this%nobs, MPI_INTEGER, p_address_master, p_comm_glb, p_err)
+#endif
+
+      ! Retain the first local patch containing each observation's pixel.
+      ! Keep the complete observation vector for subsequent H(x) sharing.
+      IF (p_is_worker) THEN
+         DO iobs = 1, this%nobs
+            IF (pixel_ilat(iobs) == -1 .or. pixel_ilon(iobs) == -1) CYCLE
+
+            patch_loop: DO np = 1, landpatch%nset
+               ie = landpatch%ielm(np)
+               ipxstt = landpatch%ipxstt(np)
+               ipxend = landpatch%ipxend(np)
+
+               DO ipxl = ipxstt, ipxend
+                  IF (mesh(ie)%ilat(ipxl) /= pixel_ilat(iobs)) CYCLE
+                  IF (mesh(ie)%ilon(ipxl) /= pixel_ilon(iobs)) CYCLE
+
+                  this%ipatch(iobs) = np
+                  EXIT patch_loop
+               ENDDO
+            ENDDO patch_loop
+         ENDDO
+      ENDIF
+
+      deallocate(pixel_ilat, pixel_ilon)
+
+   END SUBROUTINE site_obs_map
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Data_SiteType

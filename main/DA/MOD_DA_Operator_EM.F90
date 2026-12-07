@@ -148,6 +148,11 @@ MODULE MOD_DA_Operator_EM
 !       Online textbook. Rutgers University, New Brunswick, NJ.
 !       https://eceweb1.rutgers.edu/~orfanidi/ewa/
 !
+!   [25] Drusch, M., Holmes, T., de Rosnay, P., & Balsamo, G. (2008).
+!       Comparing ERA-40 based L-band brightness temperatures with Skylab
+!       observations: A calibration / validation study using the Community
+!       Microwave Emission Model. ECMWF Technical Memorandum 566.
+!
 ! HISTORY:
 !   Lu Li, 12/2024: Initial version
 !   Zhilong Fan, Lu Li, 03/2024: Debug and clean codes
@@ -291,7 +296,7 @@ CONTAINS
 ! Vegetation module.
 !-----------------------------------------------------------------------------
          IF (lai + sai > 1e-6) THEN
-            CALL veg(sat_theta, patchclass, lai, tleaf, tb_veg, gamma_veg)
+            CALL veg(sat_fghz, sat_theta, patchclass, lai, tleaf, tb_veg, gamma_veg)
             tb_tov = tb_veg + tb_veg * gamma_veg * r_snow + tb_tos * gamma_veg + tb_atm_down * r_snow * gamma_veg**2
          ELSE
             tb_tov = tb_tos + tb_atm_down*r_snow
@@ -550,8 +555,8 @@ CONTAINS
       ! Calculate solid-particle permittivity ([5], Eq.22) and the real-part moisture exponent and mixing relation ([6], Eqs.4, 2)
       eps_bulk = (1.01_r8+0.44_r8*rho_bulk_gcm3)**2.0_r8 - 0.062_r8
       beta_r = (127.48_r8-0.519_r8*sand_pct-0.152_r8*clay_pct) / 100.0_r8
-      eps_soil_r = (1.0_r8+(rho_bulk_gcm3/rho_soil_gcm3)*(eps_bulk**alphas-1.0_r8)         &
-         +(max(vliq_soil,0.001)**beta_r)*(real(eps_water)**alphas)                     &
+      eps_soil_r = (1.0_r8+(rho_bulk_gcm3/rho_soil_gcm3)*(eps_bulk**alphas-1.0_r8)        &
+         +(max(vliq_soil,0.001)**beta_r)*(real(eps_water)**alphas)                        &
          -max(vliq_soil,0.001))**(1.0_r8/alphas)
 
       ! Calculate the moisture exponent and mixing relation for dielectric loss ([6], Eqs.5, 3)
@@ -619,7 +624,7 @@ CONTAINS
       eps_bwater_i = (eps0_bwater-epsinf_water)/(1.+(2.*pi*f_hz*tau_bwater)**2)*(2.*pi*f_hz*tau_bwater) + &
          sigma_bwater/(2.*pi*eps0*f_hz)
       eps_fwater_r = epsinf_water + (eps0_fwater-epsinf_water)/(1+(2*pi*f_hz*tau_fwater)**2)
-      eps_fwater_i = (eps0_fwater-epsinf_water)/(1+(2*pi*f_hz*tau_fwater)**2)*(2.*pi*f_hz*tau_fwater) + &
+      eps_fwater_i = (eps0_fwater-epsinf_water)/(1+(2*pi*f_hz*tau_fwater)**2)*(2.*pi*f_hz*tau_fwater) +   &
          sigma_fwater/(2.*pi*eps0*f_hz)
 
       ! Calculate water refractive indices and normalized attenuation coefficients ([9], Eqs.14-15).
@@ -861,9 +866,10 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE veg(theta, patchclass, lai, tleaf, tb_veg, gamma_veg)
+   SUBROUTINE veg(fghz, theta, patchclass, lai, tleaf, tb_veg, gamma_veg)
 
 !-----------------------------------------------------------------------------
+      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
       real(r8), intent(in)     :: theta                             ! Incidence angle [rad]
       integer, intent(in)      :: patchclass                        ! Land cover class
       real(r8), intent(in)     :: lai                               ! Leaf area index
@@ -873,16 +879,35 @@ CONTAINS
 
       real(r8)                 :: tau_veg_nadir                     ! Vegetation opacity at nadir
       real(r8)                 :: tau_veg(2)                        ! Vegetation opacity for H- and V- polarization
+      real(r8)                 :: vwc                               ! Vegetation water mass per unit ground area [kg/m2]
+      real(r8)                 :: k                                 ! Wave number in air [rad/m]
+      complex(r8)              :: eps_water                         ! Pure liquid-water relative permittivity at leaf temperature
       integer                  :: ipol
 !-----------------------------------------------------------------------------
-      ! Calculate vegetation opacity (optical depth) at nadir b*VWC ([12], Eq.22)
-      tau_veg_nadir = b1(patchclass)*lai + b2(patchclass)
+      IF (DEF_DA_OPERATOR_EM_VEG == 0) THEN
+         ! Wigneron: nadir depth and polarization ([12], Eqs.22-24).
+         tau_veg_nadir = b1(patchclass)*lai + b2(patchclass)
+         tau_veg(1) = tau_veg_nadir * (cos(theta)**2+tth(patchclass)*sin(theta)**2)
+         tau_veg(2) = tau_veg_nadir * (cos(theta)**2+ttv(patchclass)*sin(theta)**2)
 
-      ! Calculate vegetation optical depth at H- and V- polarizations ([12], Eqs.23-24).
-      tau_veg(1) = tau_veg_nadir * (cos(theta)**2+tth(patchclass)*sin(theta)**2)
-      tau_veg(2) = tau_veg_nadir * (cos(theta)**2+ttv(patchclass)*sin(theta)**2)
+      ELSEIF (DEF_DA_OPERATOR_EM_VEG == 1) THEN
+         ! Jackson: polarization-independent b*VWC ([25], Eq.5).
+         ! Approximate b*VWC using the existing LAI relation ([12], Eq.22).
+         tau_veg_nadir = b1(patchclass)*lai + b2(patchclass)
+         tau_veg(:) = tau_veg_nadir
 
-      ! Calculate brightness temperature of vegetation ([12], Eq. 15).
+      ELSEIF (DEF_DA_OPERATOR_EM_VEG == 2) THEN
+         ! Kirdyashev: depth from water dielectric loss ([25], Eq.9).
+         ! Use VWC=0.5*LAI for low vegetation ([25], Eq.10), pure water,
+         ! and an isotropic geometry factor 2/3 as in the reference RTM.
+         vwc = 0.5_r8 * lai
+         k = 2.*pi*(fghz*1e9) / C
+         CALL cal_diel_water(fghz, 0.0_r8, tleaf, 0.0_r8, 0.0_r8, 0.0_r8, 0.0_r8, eps_water)
+         tau_veg(:) = (2.0_r8/3.0_r8)*k*(vwc/denh2o) * abs(aimag(eps_water))
+      ENDIF
+
+      ! Calculate viewing-path transmissivity and canopy emission.
+      ! Retain the existing single-scattering albedo ([12], Eq.15).
       DO ipol = 1, 2
          gamma_veg(ipol) = exp(-tau_veg(ipol)/cos(theta))
          tb_veg(ipol) = (1.-w_CMEM(patchclass)) * (1.-gamma_veg(ipol)) * tleaf
