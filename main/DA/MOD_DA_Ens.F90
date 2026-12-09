@@ -144,7 +144,7 @@ CONTAINS
 
       ! Initialize persistent variables
       IF (.not. initialized) THEN
-         CALL random_seed()
+         CALL random_seed(put=spread(42, 1, 64))
          allocate(r_prev_forc (numpatch,nvar_forc,DEF_DA_ENS_NUM))
          allocate(r_curr_forc (numpatch,nvar_forc,DEF_DA_ENS_NUM))
          allocate(r_prev_sm   (numpatch,nvar_sm,  DEF_DA_ENS_NUM))
