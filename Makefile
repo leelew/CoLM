@@ -320,7 +320,6 @@ OBJS_MAIN = \
 				MOD_DA_Data_SM.o                          \
 				MOD_DA_Assim_SM.o                         \
 				MOD_DA_Assim_ST.o                         \
-				MOD_DA_Assim_SNOW.o                       \
 				MOD_Opt_Baseflow.o                        \
 				MOD_ParameterOptimization.o               \
 				MOD_AssimStomataConductance.o             \
@@ -337,6 +336,7 @@ OBJS_MAIN = \
 				MOD_Runoff.o                              \
 				MOD_SoilSnowHydrology.o                   \
 				MOD_SnowLayersCombineDivide.o             \
+				MOD_DA_Assim_SNOW.o                       \
 				MOD_PhaseChange.o                         \
 				MOD_Glacier.o                             \
 				MOD_Lake.o                                \
