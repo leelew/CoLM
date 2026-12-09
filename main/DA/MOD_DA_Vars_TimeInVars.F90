@@ -80,7 +80,7 @@ CONTAINS
 !-----------------------------------------------------------------------------
       IF (.not. DEF_DA_ENS_SOILPARAM) RETURN
 
-      CALL random_seed()
+      CALL random_seed(put=spread(42, 1, 64))
       DO k = 1, 2
          CALL random_number(u1)
          CALL random_number(u2)
