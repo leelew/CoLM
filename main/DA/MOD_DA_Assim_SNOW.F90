@@ -83,8 +83,8 @@ CONTAINS
       real(r8), allocatable               :: hx_p(:,:)                              ! Forecast ensemble H(x) at selected observation locations
       real(r8), allocatable               :: r_p(:)                                 ! Localized observation error variances
       real(r8)                            :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)  ! LETKF ensemble transform matrix
-      real(r8)                            :: state_f(1, DEF_DA_ENS_NUM)             ! Forecast snow depth [m]
-      real(r8)                            :: state_a(1, DEF_DA_ENS_NUM)             ! Transformed snow depth [m]
+      real(r8)                            :: state_f(DEF_DA_ENS_NUM)                ! Forecast snow depth [m]
+      real(r8)                            :: state_a(DEF_DA_ENS_NUM)                ! Transformed snow depth [m]
       real(r8)                            :: old_scv_ens(DEF_DA_ENS_NUM)            ! Forecast snow water equivalent [mm]
       real(r8)                            :: current_rho, bifall                    ! Existing and new snow density [kg/m3]
       real(r8)                            :: patch_wind, patch_tair
@@ -125,11 +125,9 @@ CONTAINS
             CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, snow%infl, trans)
 
             ! Transform snow depth and enforce nonnegative values.
-            state_f(1,:) = snowdp_ens(1:DEF_DA_ENS_NUM,np)
+            state_f = snowdp_ens(1:DEF_DA_ENS_NUM,np)
             old_scv_ens = scv_ens(1:DEF_DA_ENS_NUM,np)
-            CALL dgemm('N', 'N', 1, DEF_DA_ENS_NUM, DEF_DA_ENS_NUM, &
-               1.0_r8, state_f, 1, trans, DEF_DA_ENS_NUM,           &
-               0.0_r8, state_a, 1)
+            state_a = matmul(state_f, trans)
             state_a = max(0.0_r8, state_a)
 
             ! Estimate new snow density from air temperature and wind speed.
@@ -140,12 +138,12 @@ CONTAINS
 
             ! Update snow storage while preserving existing layer states.
             DO iens = 1, DEF_DA_ENS_NUM
-               IF (abs(state_a(1,iens) - state_f(1,iens)) <= 1.0e-12_r8) CYCLE
-               snowdp_ens(iens,np) = state_a(1,iens)
+               IF (abs(state_a(iens) - state_f(iens)) <= 1.0e-12_r8) CYCLE
+               snowdp_ens(iens,np) = state_a(iens)
                IF (snowdp_ens(iens,np) > snow_eps) THEN
                   ! Retain the original bulk density for existing snow.
-                  IF (state_f(1,iens) > snow_eps .and. old_scv_ens(iens) > 0.0_r8) THEN
-                     current_rho = old_scv_ens(iens) / state_f(1,iens)
+                  IF (state_f(iens) > snow_eps .and. old_scv_ens(iens) > 0.0_r8) THEN
+                     current_rho = old_scv_ens(iens) / state_f(iens)
                      current_rho = max(50.0_r8, min(900.0_r8, current_rho))
                      scv_ens(iens,np) = snowdp_ens(iens,np) * current_rho
                   ELSE
@@ -162,7 +160,7 @@ CONTAINS
                IF (snowdp_ens(iens,np) < thin_snow) THEN
                   ! Retain bulk snow storage without explicit snow nodes.
                   snl_local = 0
-               ELSE IF (snl_local < 0 .and. state_f(1,iens) > snow_eps .and. &
+               ELSE IF (snl_local < 0 .and. state_f(iens) > snow_eps .and. &
                         old_scv_ens(iens) > 0.0_r8) THEN
                   ! Scale existing layers without resetting temperature or liquid fraction.
                   depth_before = sum(dz_sno_ens(snl_local+1:0,iens,np))
@@ -175,7 +173,7 @@ CONTAINS
                       any(wice_soisno_ens(snl_local+1:0,iens,np) + &
                           wliq_soisno_ens(snl_local+1:0,iens,np) <= 0.0_r8)) THEN
                      WRITE(*,*) '[SNOW-INVALID-LAYERS]', np, iens
-                     snowdp_ens(iens,np) = state_f(1,iens)
+                     snowdp_ens(iens,np) = state_f(iens)
                      scv_ens(iens,np) = old_scv_ens(iens)
                      CYCLE
                   ENDIF

@@ -17,10 +17,10 @@ MODULE MOD_DA_Data_ANATQ
 !   2. Clear: Release current pseudo-observations and H(x).
 !
 ! SUPPORTED:
-!   2MT:
+!   T2M:
 !      Pseudo-observations from 2 m temperature analyses [K].
 !      The observation error standard deviation is 1 K.
-!   2MRH:
+!   RH2M:
 !      Pseudo-observations from 2 m relative humidity analyses [0-1].
 !      The observation error standard deviation is 0.04.
 !
@@ -34,7 +34,7 @@ MODULE MOD_DA_Data_ANATQ
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
    USE MOD_DA_Data_PseudoType
-   USE MOD_DA_Assim_TQ
+   USE MOD_DA_Assim_SCREEN
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
@@ -106,11 +106,11 @@ CONTAINS
          mask = .false.
 
          SELECT CASE (trim(var_name))
-         CASE ('2MT')
+         CASE ('T2M')
             sigma = 1.0_r8
             y = sum(tref_ens_a(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
             mask = y /= sum(tref_ens_f(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
-         CASE ('2MRH')
+         CASE ('RH2M')
             sigma = 0.04_r8
             y = sum(rhref_ens_a(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
             mask = y /= sum(rhref_ens_f(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
@@ -129,11 +129,11 @@ CONTAINS
          IF (nlocal > 0) THEN
             allocate(hx_obs(DEF_DA_ENS_NUM,nlocal))
             SELECT CASE (trim(var_name))
-            CASE ('2MT')
+            CASE ('T2M')
                DO iens = 1, DEF_DA_ENS_NUM
                   hx_obs(iens,:) = pack(tref_ens_f(iens,:), mask)
                ENDDO
-            CASE ('2MRH')
+            CASE ('RH2M')
                DO iens = 1, DEF_DA_ENS_NUM
                   hx_obs(iens,:) = pack(rhref_ens_f(iens,:), mask)
                ENDDO
@@ -186,8 +186,8 @@ CONTAINS
       class(ANATQ_set_type), intent(inout) :: this
 !-----------------------------------------------------------------------------
       CALL this%clear()
-      CALL this%tref%forward('2MT')
-      CALL this%rhref%forward('2MRH')
+      IF (use_t2m) CALL this%tref%forward('T2M')
+      IF (use_q2m) CALL this%rhref%forward('RH2M')
       CALL this%concat()
 
    END SUBROUTINE ANATQ_set_forward
