@@ -58,6 +58,11 @@ CONTAINS
       use_t2m = t2m%insitu%nsensor > 0
       use_q2m = q2m%insitu%nsensor > 0
 
+      IF (DEF_DA .and. p_is_worker) THEN
+         IF (use_t2m) allocate(tref_ens_f (0:DEF_DA_ENS_NUM,numpatch), tref_ens_a (0:DEF_DA_ENS_NUM,numpatch))
+         IF (use_q2m) allocate(rhref_ens_f(0:DEF_DA_ENS_NUM,numpatch), rhref_ens_a(0:DEF_DA_ENS_NUM,numpatch))
+      ENDIF
+
    END SUBROUTINE init_DA_SCREEN
 
 !-----------------------------------------------------------------------------
@@ -68,79 +73,59 @@ CONTAINS
       integer,  intent(in)                :: idate(3)
       real(r8), intent(in)                :: deltim
 
-      integer                             :: np, iens, nobs_p
-      real(r8)                            :: tc, e, es
+      integer                             :: np, nobs_p
       real(r8), allocatable               :: y_p(:), hx_p(:,:), r_p(:)
       real(r8)                            :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)
       real(r8)                            :: state_a(DEF_DA_ENS_NUM)
+      real(r8)                            :: tc(DEF_DA_ENS_NUM), e(DEF_DA_ENS_NUM)
 !-----------------------------------------------------------------------------
-      ! Analyze temperature at fixed specific humidity.
+      ! Prepare both observation operators from the same forecast.
       CALL t2m%forward(idate, deltim)
-      CALL t2m%save(.false.)
-
-      IF (DEF_DA .and. p_is_worker .and. use_t2m) THEN
-         IF (.not. allocated(tref_ens_f)) THEN
-            allocate(tref_ens_f(0:DEF_DA_ENS_NUM,numpatch), tref_ens_a(0:DEF_DA_ENS_NUM,numpatch))
-         ENDIF
-
-         DO np = 1, numpatch
-            tref_ens_f(:,np) = tref_ens(:,np)
-            IF (patchtype(np) /= 0) CYCLE
-
-            CALL t2m%prepare(np, nobs_p, y_p, hx_p, r_p)
-            IF (nobs_p == 0 .or. any(tref_ens_f(1:,np) == spval)) CYCLE
-
-            ! Limit temperature increments to +/-20 K.
-            CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, t2m%infl, trans)
-            state_a = matmul(tref_ens_f(1:,np), trans)
-            tref_ens(1:,np) = tref_ens_f(1:,np) + max(-20.0_r8, min(20.0_r8, state_a-tref_ens_f(1:,np)))
-         ENDDO
-         IF (numpatch > 0) tref_ens_a = tref_ens
-      ENDIF
-
-      IF (DEF_DA) THEN
-         CALL t2m%forward(idate, deltim)
-         CALL t2m%save(.true.)
-      ENDIF
-      CALL t2m%clear()
-
-      ! Use the updated temperature to establish the RH background.
-      IF (p_is_worker .and. numpatch > 0 .and. use_q2m) rhref_ens = spval
       CALL q2m%forward(idate, deltim)
+      CALL t2m%save(.false.)
       CALL q2m%save(.false.)
 
-      IF (DEF_DA .and. p_is_worker .and. use_q2m) THEN
-         IF (.not. allocated(rhref_ens_f)) THEN
-            allocate(rhref_ens_f(0:DEF_DA_ENS_NUM,numpatch), rhref_ens_a(0:DEF_DA_ENS_NUM,numpatch))
-         ENDIF
+      IF (.not. DEF_DA) RETURN
+
+      ! Apply the localized LETKF updates to each soil patch.
+      IF (p_is_worker .and. numpatch > 0) THEN
+         IF (use_t2m) tref_ens_f  = tref_ens
+         IF (use_q2m) rhref_ens_f = rhref_ens
 
          DO np = 1, numpatch
-            rhref_ens_f(:,np) = rhref_ens(:,np)
             IF (patchtype(np) /= 0) CYCLE
 
-            CALL q2m%prepare(np, nobs_p, y_p, hx_p, r_p)
-            IF (nobs_p == 0 .or. any(rhref_ens_f(1:,np) == spval)) CYCLE
+            ! Limit temperature increments to +/-20 K.
+            CALL t2m%prepare(np, nobs_p, y_p, hx_p, r_p)
+            IF (nobs_p > 0 .and. all(tref_ens(1:,np) /= spval)) THEN
+               CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, t2m%infl, trans)
+               state_a = matmul(tref_ens(1:,np), trans)
+               tref_ens(1:,np) = tref_ens(1:,np) + max(-20.0_r8, min(20.0_r8, state_a-tref_ens(1:,np)))
+            ENDIF
 
-            ! Limit relative humidity to [0, 1].
+            ! Analyze RH independently, then convert to specific humidity at the updated temperature.
+            CALL q2m%prepare(np, nobs_p, y_p, hx_p, r_p)
+            IF (nobs_p == 0 .or. any(rhref_ens(1:,np) == spval)) CYCLE
+
             CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, q2m%infl, trans)
-            state_a = matmul(rhref_ens_f(1:,np), trans)
+            state_a = matmul(rhref_ens(1:,np), trans)
             rhref_ens(1:,np) = max(0.0_r8, min(1.0_r8, state_a))
 
-            ! Update specific humidity only after a humidity analysis.
-            DO iens = 1, DEF_DA_ENS_NUM
-               tc = tref_ens(iens,np) - 273.15_r8
-               es = 6.112_r8 * exp(17.67_r8*tc/(tc+243.5_r8))
-               e = rhref_ens(iens,np)*es
-               qref_ens(iens,np) = 0.622_r8*e / (forc_psrf(np)/100.0_r8-0.378_r8*e)
-            ENDDO
+            tc = tref_ens(1:,np) - 273.15_r8
+            e  = rhref_ens(1:,np) * (6.112_r8*exp(17.67_r8*tc/(tc+243.5_r8)))
+            qref_ens(1:,np) = 0.622_r8*e / (forc_psrf(np)/100.0_r8-0.378_r8*e)
          ENDDO
-         IF (numpatch > 0) rhref_ens_a = rhref_ens
+
+         ! Preserve the analyses for ANATQ before recomputing diagnostic RH.
+         IF (use_t2m) tref_ens_a  = tref_ens
+         IF (use_q2m) rhref_ens_a = rhref_ens
       ENDIF
 
-      IF (DEF_DA) THEN
-         CALL q2m%forward(idate, deltim)
-         CALL q2m%save(.true.)
-      ENDIF
+      CALL t2m%forward(idate, deltim)
+      CALL q2m%forward(idate, deltim)
+      CALL t2m%save(.true.)
+      CALL q2m%save(.true.)
+      CALL t2m%clear()
       CALL q2m%clear()
 
    END SUBROUTINE run_DA_SCREEN

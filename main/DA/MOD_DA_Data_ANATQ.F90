@@ -100,7 +100,7 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
-      ! Select valid patches with changed analysis ensemble means.
+      ! Require a mean increment larger than 0.1% of the pseudo-observation error standard deviation.
       IF (p_is_worker) THEN
          allocate(mask(numpatch), y(numpatch))
          mask = .false.
@@ -109,11 +109,11 @@ CONTAINS
          CASE ('T2M')
             sigma = 1.0_r8
             y = sum(tref_ens_a(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
-            mask = y /= sum(tref_ens_f(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
+            mask = abs(y - sum(tref_ens_f(1:,:), dim=1)/DEF_DA_ENS_NUM) > 0.001_r8*sigma
          CASE ('RH2M')
             sigma = 0.04_r8
             y = sum(rhref_ens_a(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
-            mask = y /= sum(rhref_ens_f(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
+            mask = abs(y - sum(rhref_ens_f(1:,:), dim=1)/DEF_DA_ENS_NUM) > 0.001_r8*sigma
          END SELECT
       ENDIF
 
