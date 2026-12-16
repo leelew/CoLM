@@ -255,6 +255,7 @@ CONTAINS
       IF (allocated(snow%mr%sensors)) deallocate(snow%mr%sensors)
       IF (allocated(snow%mr%cfgs   )) deallocate(snow%mr%cfgs   )
 
+      snow%insitu = INSITU_set_type()
       snow%mr%nsensor = 0
       snow%use_mr = .false.
 

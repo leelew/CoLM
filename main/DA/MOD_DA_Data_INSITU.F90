@@ -29,6 +29,8 @@ MODULE MOD_DA_Data_INSITU
 !   2MRH:
 !      2 m relative humidity [0-1]. H(x) is derived from model specific
 !      humidity, temperature, and surface pressure.
+!   SD:
+!      Station snow depth [m]. H(x) is the snow depth of the mapped patch.
 !
 ! HISTORY:
 !   Lu Li, 05/2026: Initial implementation
@@ -38,6 +40,7 @@ MODULE MOD_DA_Data_INSITU
    USE MOD_LandPatch
    USE MOD_Namelist
    USE MOD_Vars_Global
+   USE MOD_Vars_TimeInvariants, only: patchtype
    USE MOD_Vars_1DForcing
    USE MOD_SPMD_Task
    USE MOD_DA_Data_SiteType
@@ -175,6 +178,15 @@ CONTAINS
                   ENDDO
                ENDDO
                this%hx_model = rhref_ens
+
+!-----------------------------------------------------------------------------
+! Snow depth [m].
+!-----------------------------------------------------------------------------
+            CASE ('SD')
+               DO np = 1, numpatch
+                  IF (patchtype(np) >= 2) CYCLE
+                  this%hx_model(:,np) = snowdp_ens(:,np)
+               ENDDO
 
             END SELECT
          ENDIF

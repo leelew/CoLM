@@ -9,17 +9,19 @@ MODULE MOD_DA_Data_SNOW
 ! WORKFLOW:
 !   1. Init: Group stream configurations by source and initialize the source
 !      module. Store observation search and localization parameters.
-!   2. Forward: Prepare MODIS observations and H(x), then concatenate the
+!   2. Forward: Prepare MODIS and station observations and H(x), then concatenate the
 !      observations, error standard deviations, and matching ensemble H(x).
 !   3. Prepare: Select nearby valid observations for each target patch and
 !      convert error standard deviations to localized variances for LETKF.
-!   4. Save: Copy MR model-space H(x) into the shared diagnostic arrays.
+!   4. Save: Copy model-space H(x) into the shared diagnostic arrays.
 !   5. Clear: Release current observations and H(x), retaining configurations
 !      and spatial mappings for subsequent forward calls.
 !
 ! SUPPORTED:
 !   MR / MODIS:
-!      Fractional snow cover (FSC) observations.
+!      Fractional snow cover (FSC) observations [0-1].
+!   SITE:
+!      Snow depth (SD) and its error standard deviation [m].
 !
 ! HISTORY:
 !   Zhuo Wang, 11/2026: DA v1.0
@@ -29,6 +31,7 @@ MODULE MOD_DA_Data_SNOW
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
    USE MOD_DA_Data_MR
+   USE MOD_DA_Data_INSITU, only: INSITU_set_type, INSITU_config_type
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -44,12 +47,13 @@ MODULE MOD_DA_Data_SNOW
       real(r8)                             :: locr                            ! Gaussian localization length scale [km]
       real(r8)                             :: infl                            ! Background error covariance inflation factor
 
+      type(INSITU_set_type)                :: insitu                          ! Station snow depth and ensemble H(x)
       type(MR_set_type)                    :: mr                              ! MODIS observations and ensemble H(x)
 
       integer                              :: nobs = 0                        ! Total number of observations across enabled sources
       real(r8), allocatable                :: lat(:)                          ! Observation latitudes [deg]
       real(r8), allocatable                :: lon(:)                          ! Observation longitudes [deg]
-      real(r8), allocatable                :: y(:)                            ! Observed fractional snow cover
+      real(r8), allocatable                :: y(:)                            ! Fractional snow cover [0-1] or depth [m]
       real(r8), allocatable                :: hx_obs(:,:)                     ! Observation-space ensemble H(x)
       real(r8), allocatable                :: sigma(:)                        ! Observation error standard deviations
 
@@ -57,7 +61,7 @@ MODULE MOD_DA_Data_SNOW
 
       procedure                            :: init       => Snow_type_init    ! Configure enabled sources and assimilation parameters
       procedure                            :: forward    => Snow_type_forward ! Compute model- and observation-space H(x)
-      procedure                            :: save       => Snow_type_save    ! Copy MR patch H(x) into forecast or analysis diagnostics
+      procedure                            :: save       => Snow_type_save    ! Copy patch H(x) into forecast or analysis diagnostics
       procedure                            :: clear      => Snow_type_clear   ! Clear current observations and H(x)
       procedure                            :: concat     => Snow_type_concat  ! Combine observations and matching ensemble H(x)
       procedure                            :: prepare    => Snow_type_prepare ! Prepare the local observation package for LETKF
@@ -86,6 +90,7 @@ CONTAINS
       type(Snow_config_type), intent(in)   :: configs(:)
 
       integer                              :: i, imr, nmr
+      type(INSITU_config_type), allocatable :: sites(:)
       type(MR_config_type), allocatable    :: mr_configs(:)
 !-----------------------------------------------------------------------------
       CALL this%clear()
@@ -118,6 +123,14 @@ CONTAINS
          deallocate(mr_configs)
       ENDIF
 
+      ! Preserve station order within the SNOW streams.
+      allocate(sites(size(configs)))
+      sites%source_name = configs%source_name
+      sites%sensor_name = configs%sensor_name
+      sites%var_name    = configs%var_name
+      CALL this%insitu%init(pack(sites, (sites%source_name == 'SITE' .or. sites%source_name == 'site') .and. &
+         sites%var_name == 'SD'))
+
    END SUBROUTINE Snow_type_init
 
 !-----------------------------------------------------------------------------
@@ -135,6 +148,7 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
       CALL this%mr%clear()
+      CALL this%insitu%clear()
 
    END SUBROUTINE Snow_type_clear
 
@@ -144,6 +158,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
       class(Snow_type), intent(inout)      :: this
+      integer                              :: nmr
 !-----------------------------------------------------------------------------
       this%nobs = 0
       IF (allocated(this%lat   )) deallocate(this%lat   )
@@ -152,7 +167,8 @@ CONTAINS
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
-      IF (this%use_mr) this%nobs = this%mr%nobs
+      nmr = this%mr%nobs
+      this%nobs = nmr + this%insitu%nobs
       IF (this%nobs == 0) RETURN
 
       allocate(this%lat(this%nobs))
@@ -161,11 +177,21 @@ CONTAINS
       allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
       allocate(this%sigma(this%nobs))
 
-      this%lat   = this%mr%lat
-      this%lon   = this%mr%lon
-      this%y     = this%mr%y
-      this%hx_obs    = this%mr%hx_obs
-      this%sigma = this%mr%sigma
+      ! Keep FSC first so only that block is bounded by one.
+      IF (nmr > 0) THEN
+         this%lat   (1:nmr)   = this%mr%lat
+         this%lon   (1:nmr)   = this%mr%lon
+         this%y     (1:nmr)   = this%mr%y
+         this%hx_obs(1:nmr,:) = this%mr%hx_obs
+         this%sigma (1:nmr)   = this%mr%sigma
+      ENDIF
+      IF (this%insitu%nobs > 0) THEN
+         this%lat   (nmr+1:)   = this%insitu%lat
+         this%lon   (nmr+1:)   = this%insitu%lon
+         this%y     (nmr+1:)   = this%insitu%y
+         this%hx_obs(nmr+1:,:) = this%insitu%hx_obs
+         this%sigma (nmr+1:)   = this%insitu%sigma
+      ENDIF
 
    END SUBROUTINE Snow_type_concat
 
@@ -179,6 +205,7 @@ CONTAINS
       real(r8),         intent(in)         :: deltim
 !-----------------------------------------------------------------------------
       IF (this%use_mr) CALL this%mr%forward(idate, deltim)
+      IF (this%insitu%nsensor > 0) CALL this%insitu%forward(idate, deltim)
       CALL this%concat()
 
    END SUBROUTINE Snow_type_forward
@@ -188,10 +215,11 @@ CONTAINS
    SUBROUTINE Snow_type_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
-      class(Snow_type), intent(in)         :: this
-      logical,        intent(in)           :: is_analysis
+      class(Snow_type), target, intent(in) :: this
+      logical,             intent(in)      :: is_analysis
 
-      integer                              :: istream, is, imr, np, iens
+      integer                              :: istream, is, imr, isite, np
+      real(r8), pointer                    :: hx(:,:)
       logical                              :: valid_hx
 !-----------------------------------------------------------------------------
       IF (numpatch <= 0) RETURN
@@ -203,11 +231,12 @@ CONTAINS
          IF (.not. allocated(hx_f) .or. .not. allocated(hx_a)) RETURN
       ENDIF
 
+      imr = 0
+      isite = 0
       DO istream = 1, size(this%cfgs)
          is = this%cfgs(istream)%istream
          IF (is < 1 .or. is > size(hx_ol,1)) CYCLE
          IF (is_analysis) THEN
-            IF (.not. DEF_DA) CYCLE
             hx_a_ens(is,:,:) = spval
             hx_a    (is,:)   = spval
          ELSE
@@ -217,41 +246,35 @@ CONTAINS
                hx_f    (is,:)   = spval
             ENDIF
          ENDIF
-      ENDDO
 
-      imr = 0
-      DO istream = 1, size(this%cfgs)
-         IF (trim(this%cfgs(istream)%source_name) == 'MR' .or. &
-            trim(this%cfgs(istream)%source_name) == 'MODIS') THEN
+         SELECT CASE (this%cfgs(istream)%source_name)
+         CASE ('MR', 'MODIS')
             imr = imr + 1
-            is = this%cfgs(istream)%istream
-            IF (is < 1 .or. is > size(hx_ol,1)) CYCLE
             IF (this%mr%sensors(imr)%y%nobs == 0) CYCLE
             IF (.not. allocated(this%mr%sensors(imr)%hx_model)) CYCLE
+            hx => this%mr%sensors(imr)%hx_model
+         CASE ('SITE', 'site')
+            IF (this%cfgs(istream)%var_name /= 'SD') CYCLE
+            isite = isite + 1
+            IF (this%insitu%sensors(isite)%y%nobs == 0) CYCLE
+            IF (.not. allocated(this%insitu%sensors(isite)%hx_model)) CYCLE
+            hx => this%insitu%sensors(isite)%hx_model
+         CASE DEFAULT
+            CYCLE
+         END SELECT
 
+         IF (.not. is_analysis) hx_ol(is,:) = hx(0,:)
+         IF (.not. DEF_DA) CYCLE
+         DO np = 1, numpatch
+            valid_hx = all(hx(1:,np) /= spval)
             IF (is_analysis) THEN
-               DO np = 1, numpatch
-                  valid_hx = all(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
-                  DO iens = 1, DEF_DA_ENS_NUM
-                     hx_a_ens(is,iens,np) = this%mr%sensors(imr)%hx_model(iens,np)
-                  ENDDO
-                  IF (valid_hx) hx_a(is,np) = &
-                     sum(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-               ENDDO
+               hx_a_ens(is,:,np) = hx(1:,np)
+               IF (valid_hx) hx_a(is,np) = sum(hx(1:,np)) / DEF_DA_ENS_NUM
             ELSE
-               DO np = 1, numpatch
-                  hx_ol(is,np) = this%mr%sensors(imr)%hx_model(0,np)
-                  IF (.not. DEF_DA) CYCLE
-                  valid_hx = all(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
-                  DO iens = 1, DEF_DA_ENS_NUM
-                     hx_f_ens(is,iens,np) = this%mr%sensors(imr)%hx_model(iens,np)
-                  ENDDO
-                  IF (valid_hx) hx_f(is,np) = &
-                     sum(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-               ENDDO
+               hx_f_ens(is,:,np) = hx(1:,np)
+               IF (valid_hx) hx_f(is,np) = sum(hx(1:,np)) / DEF_DA_ENS_NUM
             ENDIF
-
-         ENDIF
+         ENDDO
       ENDDO
 
    END SUBROUTINE Snow_type_save
@@ -286,7 +309,7 @@ CONTAINS
          dlon = modulo(abs(this%lon(iobs) - lon_p), 360.0_r8)
          IF (dlon > 180.0_r8) dlon = 360.0_r8 - dlon
          valid(iobs) = dlat <= this%dres .and. dlon <= this%dres .and. &
-            this%y(iobs) >= 0.0_r8 .and. this%y(iobs) <= 1.0_r8 .and. &
+            this%y(iobs) >= 0.0_r8 .and. (iobs > this%mr%nobs .or. this%y(iobs) <= 1.0_r8) .and. &
             this%sigma(iobs) /= spval .and. this%sigma(iobs) > 0.0_r8 .and. &
             all(this%hx_obs(iobs,:) /= spval)
       ENDDO
