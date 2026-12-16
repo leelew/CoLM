@@ -130,6 +130,7 @@ CONTAINS
       real(r8)                               :: cov_matrix_sm(nvar_sm,nvar_sm)            ! Soil moisture covariance matrix
       real(r8)                               :: L_sm(nvar_sm,nvar_sm)                     ! Soil covariance Cholesky factor
       real(r8)                               :: zxL_sm(nvar_sm,DEF_DA_ENS_NUM)            ! Correlated soil moisture innovations
+      real(r8)                               :: water_f, delta_sm(nvar_sm)                ! Initial water and applied increments [kg/m2]
       real(r8)                               :: mean_r_sm(nvar_sm)                        ! Mean soil moisture perturbations
       real(r8)                               :: z_snow(DEF_DA_ENS_NUM)                    ! Normal snow depth samples [-]
       real(r8)                               :: mean_z_snow                               ! Mean of raw snow depth normal samples [-]
@@ -344,12 +345,21 @@ CONTAINS
             ! Save current perturbation as previous perturbation for next time step
             r_prev_sm(np,:,:) = r_curr_sm(np,:,:)
 
-            ! Apply layer perturbations and the existing groundwater adjustment.
-            wa_ens(1:DEF_DA_ENS_NUM,np) = wa_ens(1:DEF_DA_ENS_NUM,np) - &
-               sum(max(1e-10, wliq_soisno_ens(1:nvar_sm,1:DEF_DA_ENS_NUM,np) + r_curr_sm(np,:,:)) - &
-               wliq_soisno_ens(1:nvar_sm,1:DEF_DA_ENS_NUM,np), dim=1)
-            wliq_soisno_ens(1:nvar_sm,1:DEF_DA_ENS_NUM,np) = &
-               max(1e-10, wliq_soisno_ens(1:nvar_sm,1:DEF_DA_ENS_NUM,np) + r_curr_sm(np,:,:))
+            ! Apply one perturbation per layer and member, retaining the warm liquid-water scheme.
+            DO j = 1, DEF_DA_ENS_NUM
+               DO i = 1, nvar_sm
+                  water_f = wliq_soisno_ens(i,j,np)
+                  IF (patchtype(np) <= 2 .and. (t_soisno_ens(i,j,np) < tfrz .or. wice_soisno_ens(i,j,np) > 0.0_r8)) THEN
+                     water_f = water_f + wice_soisno_ens(i,j,np)
+                     CALL partition_soil_water(i, j, np, water_f+r_curr_sm(np,i,j))
+                     delta_sm(i) = wliq_soisno_ens(i,j,np) + wice_soisno_ens(i,j,np) - water_f
+                  ELSE
+                     wliq_soisno_ens(i,j,np) = max(1.0e-10_r8, water_f+r_curr_sm(np,i,j))
+                     delta_sm(i) = wliq_soisno_ens(i,j,np) - water_f
+                  ENDIF
+               ENDDO
+               wa_ens(j,np) = wa_ens(j,np) - sum(delta_sm)
+            ENDDO
          ENDIF
 
          IF (DEF_DA_ENS_SNOW) THEN
@@ -396,6 +406,58 @@ CONTAINS
       ENDDO
 
    END SUBROUTINE ensemble
+
+!-----------------------------------------------------------------------
+
+   SUBROUTINE partition_soil_water(il, iens, np, target)
+
+!-----------------------------------------------------------------------
+! Distribute a total soil water increment without forcing phase equilibrium.
+!-----------------------------------------------------------------------
+      USE MOD_Hydro_SoilFunction, only: soil_vliq_from_psi
+
+      integer,  intent(in) :: il, iens, np
+      real(r8), intent(in) :: target                 ! Target liquid water plus ice [kg/m2]
+
+      real(r8) :: temp, porosity, pore_space, smp
+      real(r8) :: liquid, ice, total, dw, supercool
+!-----------------------------------------------------------------------
+      liquid = wliq_soisno_ens(il,iens,np)
+      ice    = wice_soisno_ens(il,iens,np)
+      total  = max(0.0_r8, target)
+      dw     = total - (liquid+ice)
+      IF (dw == 0.0_r8) RETURN
+
+      temp       = t_soisno_ens(il,iens,np)
+      porosity   = porsl_ens(il,iens,np)
+      pore_space = porosity*dz_soi(il)
+
+      IF (temp < tfrz .and. dw > 0.0_r8) THEN
+         ! Fill the remaining supercooled water capacity following MOD_PhaseChange.
+         supercool = 0.0_r8
+         IF (DEF_USE_SUPERCOOL_WATER .and. porosity > 0.0_r8) THEN
+            smp = hfus*(temp-tfrz)/(grav*temp) * 1000.0_r8
+#ifdef Campbell_SOIL_MODEL
+            supercool = porosity*(smp/psi0(il,np))**(-1.0_r8/bsw(il,np))
+#else
+            supercool = soil_vliq_from_psi(smp, porosity, theta_r(il,np), -10.0_r8, 5, &
+               (/alpha_vgm(il,np), n_vgm(il,np), L_vgm(il,np), sc_vgm(il,np), fc_vgm(il,np)/))
+#endif
+            supercool = supercool*dz_soi(il)*denh2o
+         ENDIF
+         liquid = min(max(liquid, min(liquid+dw, supercool)), (pore_space-ice/denice)*denh2o)
+         liquid = max(0.0_r8, liquid)
+         ice = min(total-liquid, (pore_space-liquid/denh2o)*denice)
+      ELSE
+         ! Retain residual ice and remove liquid first when total water decreases.
+         ice = min(ice, total, pore_space*denice)
+         liquid = min(total-ice, (pore_space-ice/denice)*denh2o)
+      ENDIF
+
+      wliq_soisno_ens(il,iens,np) = max(0.0_r8, liquid)
+      wice_soisno_ens(il,iens,np) = max(0.0_r8, ice)
+
+   END SUBROUTINE partition_soil_water
 
 !-----------------------------------------------------------------------
 
