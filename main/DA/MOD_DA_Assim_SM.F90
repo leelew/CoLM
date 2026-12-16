@@ -11,9 +11,9 @@ MODULE MOD_DA_Assim_SM
 !      initialize Data_SM with their configurations.
 !   2. Run: Prepare observations and forecast H(x), then save diagnostics. For
 !      assimilation, select nearby observations for each soil patch and apply
-!      LETKF to update liquid water in the upper two soil layers. Enforce
+!      LETKF to update total water in the upper two soil layers. Enforce
 !      soil-water constraints and adjust aquifer storage for the change in
-!      soil liquid water. Recompute H(x) and save analysis diagnostics.
+!      total soil water. Recompute H(x) and save analysis diagnostics.
 !   3. End: Release observation data and stream configurations.
 !
 ! HISTORY:
@@ -25,11 +25,10 @@ MODULE MOD_DA_Assim_SM
    USE MOD_LandPatch
    USE MOD_Namelist
    USE MOD_SPMD_Task
-   USE MOD_Const_Physical
+   USE MOD_DA_Ens, only: partition_soil_water
    USE MOD_DA_Data_SM
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
-   USE MOD_DA_Vars_TimeInVars
    IMPLICIT NONE
 
    type(SM_type)                        :: sm
@@ -76,15 +75,14 @@ CONTAINS
       integer,  intent(in)              :: idate(3)
       real(r8), intent(in)              :: deltim
 
-      integer                           :: np, il
+      integer                           :: np, il, iens
       integer                           :: nobs_p                                 ! Number of observations selected for the target patch
       real(r8), allocatable             :: y_p(:)                                 ! Selected observation values
       real(r8), allocatable             :: hx_p(:,:)                              ! Forecast ensemble H(x) at selected observation locations
       real(r8), allocatable             :: r_p(:)                                 ! Localized observation error variances
       real(r8)                          :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)  ! LETKF ensemble transform matrix
-      real(r8)                          :: state_f(2, DEF_DA_ENS_NUM)             ! Forecast soil liquid water [kg/m2]
-      real(r8)                          :: state_a(2, DEF_DA_ENS_NUM)             ! Transformed soil liquid water [kg/m2]
-      real(r8)                          :: pore_space(DEF_DA_ENS_NUM)             ! Pore volume available for liquid water [m3/m2]
+      real(r8)                          :: state_f(2, DEF_DA_ENS_NUM)             ! Forecast total soil water [kg/m2]
+      real(r8)                          :: state_a(2, DEF_DA_ENS_NUM)             ! Transformed total soil water [kg/m2]
 !-----------------------------------------------------------------------------
       ! Prepare observations and forecast H(x).
       CALL sm%forward(idate, deltim)
@@ -108,19 +106,17 @@ CONTAINS
 
             ! Compute the ensemble transform.
             CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, sm%infl, trans)
-            state_f = wliq_soisno_ens(1:2,1:DEF_DA_ENS_NUM,np)
+            state_f = wliq_soisno_ens(1:2,1:DEF_DA_ENS_NUM,np) + wice_soisno_ens(1:2,1:DEF_DA_ENS_NUM,np)
             state_a = matmul(state_f, trans)
 
-            ! Limit liquid water to the pore space available after accounting for ice.
-            DO il = 1, 2
-               pore_space = porsl_ens(il,1:DEF_DA_ENS_NUM,np)*dz_soi(il) &
-                          - wice_soisno_ens(il,1:DEF_DA_ENS_NUM,np)/denice
-               state_a(il,:) = max(0.0_r8, min(state_a(il,:), pore_space*denh2o))
+            ! Offset the actual change in liquid water and ice after partitioning.
+            DO iens = 1, DEF_DA_ENS_NUM
+               DO il = 1, 2
+                  CALL partition_soil_water(il, iens, np, state_a(il,iens))
+               ENDDO
+               wa_ens(iens,np) = wa_ens(iens,np) - &
+                  sum(wliq_soisno_ens(1:2,iens,np)+wice_soisno_ens(1:2,iens,np)-state_f(:,iens))
             ENDDO
-            wliq_soisno_ens(1:2,1:DEF_DA_ENS_NUM,np) = state_a
-
-            ! Offset the applied liquid-water increment with aquifer storage.
-            wa_ens(1:DEF_DA_ENS_NUM,np) = wa_ens(1:DEF_DA_ENS_NUM,np) - sum(state_a-state_f, dim=1)
 
             deallocate(y_p, r_p, hx_p)
          ENDDO
