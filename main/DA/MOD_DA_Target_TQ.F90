@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_TQ
+MODULE MOD_DA_Target_TQ
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Observation handling for 2 m temperature and humidity data assimilation.
@@ -35,7 +35,7 @@ MODULE MOD_DA_Data_TQ
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_INSITU
+   USE MOD_DA_Source_INSITU
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -57,11 +57,11 @@ MODULE MOD_DA_Data_TQ
 
    CONTAINS
 
-      procedure                             :: init       => TQ_type_init     ! Configure sources and assimilation parameters
-      procedure                             :: forward    => TQ_type_forward  ! Compute model- and observation-space H(x) from enabled sources
-      procedure                             :: save       => TQ_type_save     ! Copy model-space H(x) into shared diagnostics
-      procedure                             :: clear      => TQ_type_clear    ! Clear time-step data while retaining configurations
-      procedure                             :: prepare    => TQ_type_prepare  ! Select nearby observations and localize error variances
+      procedure                             :: init       => Target_TQ_init     ! Configure sources and assimilation parameters
+      procedure                             :: forward    => Target_TQ_forward  ! Compute model- and observation-space H(x) from enabled sources
+      procedure                             :: save       => Target_TQ_save     ! Copy model-space H(x) into shared diagnostics
+      procedure                             :: clear      => Target_TQ_clear    ! Clear time-step data while retaining configurations
+      procedure                             :: prepare    => Target_TQ_prepare  ! Select nearby observations and localize error variances
 
    END type TQ_type
 
@@ -80,7 +80,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE TQ_type_init(this, configs)
+   SUBROUTINE Target_TQ_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(TQ_type), intent(inout)         :: this
@@ -114,11 +114,11 @@ CONTAINS
       CALL this%insitu%init(insitu_configs)
       this%use_insitu = ninsitu > 0
 
-   END SUBROUTINE TQ_type_init
+   END SUBROUTINE Target_TQ_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE TQ_type_forward(this, idate, deltim)
+   SUBROUTINE Target_TQ_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(TQ_type), intent(inout)         :: this
@@ -127,22 +127,22 @@ CONTAINS
 !-----------------------------------------------------------------------------
       IF (this%use_insitu) CALL this%insitu%forward(idate, deltim)
 
-   END SUBROUTINE TQ_type_forward
+   END SUBROUTINE Target_TQ_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE TQ_type_clear(this)
+   SUBROUTINE Target_TQ_clear(this)
 
 !-----------------------------------------------------------------------------
       class(TQ_type), intent(inout)         :: this
 !-----------------------------------------------------------------------------
       CALL this%insitu%clear()
 
-   END SUBROUTINE TQ_type_clear
+   END SUBROUTINE Target_TQ_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE TQ_type_save(this, is_analysis)
+   SUBROUTINE Target_TQ_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(TQ_type), intent(in)            :: this
@@ -191,11 +191,11 @@ CONTAINS
          ENDDO
       ENDDO
 
-   END SUBROUTINE TQ_type_save
+   END SUBROUTINE Target_TQ_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE TQ_type_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE Target_TQ_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(TQ_type),         intent(in)    :: this
@@ -244,8 +244,8 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE TQ_type_prepare
+   END SUBROUTINE Target_TQ_prepare
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_TQ
+END MODULE MOD_DA_Target_TQ
 #endif

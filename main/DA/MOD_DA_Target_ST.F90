@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_ST
+MODULE MOD_DA_Target_ST
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Observation handling for soil temperature data assimilation.
@@ -32,7 +32,7 @@ MODULE MOD_DA_Data_ST
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_PM
+   USE MOD_DA_Source_PM
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -60,12 +60,12 @@ MODULE MOD_DA_Data_ST
 
    CONTAINS
 
-      procedure                           :: init       => ST_type_init     ! Configure enabled sources and assimilation parameters
-      procedure                           :: forward    => ST_type_forward  ! Compute model- and observation-space H(x) from enabled sources
-      procedure                           :: save       => ST_type_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
-      procedure                           :: clear      => ST_type_clear    ! Deallocate combined records and clear source observations
-      procedure                           :: concat     => ST_type_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
-      procedure                           :: prepare    => ST_type_prepare  ! Prepare 'data package' used for data assimilation at each patch
+      procedure                           :: init       => Target_ST_init     ! Configure enabled sources and assimilation parameters
+      procedure                           :: forward    => Target_ST_forward  ! Compute model- and observation-space H(x) from enabled sources
+      procedure                           :: save       => Target_ST_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
+      procedure                           :: clear      => Target_ST_clear    ! Deallocate combined records and clear source observations
+      procedure                           :: concat     => Target_ST_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
+      procedure                           :: prepare    => Target_ST_prepare  ! Prepare 'data package' used for data assimilation at each patch
 
    END type ST_type
 
@@ -85,7 +85,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_init(this, configs)
+   SUBROUTINE Target_ST_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(ST_type),       intent(inout) :: this
@@ -126,11 +126,11 @@ CONTAINS
          deallocate(pm_configs)
       ENDIF
 
-   END SUBROUTINE ST_type_init
+   END SUBROUTINE Target_ST_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_clear(this)
+   SUBROUTINE Target_ST_clear(this)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(inout)       :: this
@@ -144,11 +144,11 @@ CONTAINS
 
       CALL this%pm%clear()
 
-   END SUBROUTINE ST_type_clear
+   END SUBROUTINE Target_ST_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_concat(this)
+   SUBROUTINE Target_ST_concat(this)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(inout)       :: this
@@ -186,11 +186,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE ST_type_concat
+   END SUBROUTINE Target_ST_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_forward(this, idate, deltim)
+   SUBROUTINE Target_ST_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(inout)       :: this
@@ -200,11 +200,11 @@ CONTAINS
       IF (this%use_pm) CALL this%pm%forward(idate, deltim)
       CALL this%concat()
 
-   END SUBROUTINE ST_type_forward
+   END SUBROUTINE Target_ST_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_save(this, is_analysis)
+   SUBROUTINE Target_ST_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(in)          :: this
@@ -258,11 +258,11 @@ CONTAINS
          ENDIF
       ENDDO
 
-   END SUBROUTINE ST_type_save
+   END SUBROUTINE Target_ST_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ST_type_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE Target_ST_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(ST_type),         intent(in)  :: this
@@ -311,8 +311,8 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE ST_type_prepare
+   END SUBROUTINE Target_ST_prepare
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_ST
+END MODULE MOD_DA_Target_ST
 #endif

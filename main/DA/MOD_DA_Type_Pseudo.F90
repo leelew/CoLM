@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_PseudoType
+MODULE MOD_DA_Type_Pseudo
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Handle one patch-based pseudo-observation variable derived from model
@@ -44,8 +44,8 @@ MODULE MOD_DA_Data_PseudoType
 
    CONTAINS
 
-      procedure, PUBLIC                     :: read  => pseudo_obs_read   ! Gather and broadcast selected patch observations
-      procedure, PUBLIC                     :: clear => pseudo_obs_clear  ! Deallocate observation arrays and reset the record count
+      procedure, PUBLIC                     :: read  => Type_Pseudo_read   ! Gather and broadcast selected patch observations
+      procedure, PUBLIC                     :: clear => Type_Pseudo_clear  ! Deallocate observation arrays and reset the record count
 
    END type pseudo_obs_type
 
@@ -55,7 +55,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE pseudo_obs_read(this, mask, y, sigma)
+   SUBROUTINE Type_Pseudo_read(this, mask, y, sigma)
 
 !-----------------------------------------------------------------------------
       class(pseudo_obs_type), intent(inout) :: this
@@ -125,11 +125,11 @@ CONTAINS
       CALL mpi_bcast(this%y,    this%nobs, MPI_REAL8, p_address_master, p_comm_glb, p_err)
       CALL mpi_bcast(this%sigma,this%nobs, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 
-   END SUBROUTINE pseudo_obs_read
+   END SUBROUTINE Type_Pseudo_read
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE pseudo_obs_clear(this)
+   SUBROUTINE Type_Pseudo_clear(this)
 
 !-----------------------------------------------------------------------------
       class(pseudo_obs_type), intent(inout) :: this
@@ -140,8 +140,8 @@ CONTAINS
       IF (allocated(this%y    )) deallocate(this%y    )
       IF (allocated(this%sigma)) deallocate(this%sigma)
 
-   END SUBROUTINE pseudo_obs_clear
+   END SUBROUTINE Type_Pseudo_clear
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_PseudoType
+END MODULE MOD_DA_Type_Pseudo
 #endif

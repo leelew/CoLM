@@ -27,7 +27,7 @@ MODULE MOD_DA_Assim_SNOW
    USE MOD_SPMD_Task
    USE MOD_Const_Physical, ONLY: tfrz
    USE MOD_Vars_1DForcing, ONLY: forc_t, forc_us, forc_vs
-   USE MOD_DA_Data_SNOW
+   USE MOD_DA_Target_SNOW
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
    USE MOD_SnowLayersCombineDivide

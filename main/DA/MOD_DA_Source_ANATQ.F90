@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_ANATQ
+MODULE MOD_DA_Source_ANATQ
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Analysis-derived 2m temperature and relative humidity pseudo-observation
@@ -33,7 +33,7 @@ MODULE MOD_DA_Data_ANATQ
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_PseudoType
+   USE MOD_DA_Type_Pseudo
    USE MOD_DA_Assim_TQ
    IMPLICIT NONE
 
@@ -47,8 +47,8 @@ MODULE MOD_DA_Data_ANATQ
 
    CONTAINS
 
-      procedure                            :: forward => ANATQ_forward      ! Construct y and matching observation-space H(x)
-      procedure                            :: clear   => ANATQ_clear        ! Clear current pseudo-observations and H(x)
+      procedure                            :: forward => Source_ANATQ_forward      ! Construct y and matching observation-space H(x)
+      procedure                            :: clear   => Source_ANATQ_clear        ! Clear current pseudo-observations and H(x)
 
    END type ANATQ_type
 
@@ -69,9 +69,9 @@ MODULE MOD_DA_Data_ANATQ
 
    CONTAINS
 
-      procedure                            :: forward => ANATQ_set_forward  ! Prepare both variables and combine their records
-      procedure                            :: concat  => ANATQ_set_concat   ! Combine temperature records followed by humidity
-      procedure                            :: clear   => ANATQ_set_clear    ! Clear both variables and their combined arrays
+      procedure                            :: forward => Source_ANATQ_set_forward  ! Prepare both variables and combine their records
+      procedure                            :: concat  => Source_ANATQ_set_concat   ! Combine temperature records followed by humidity
+      procedure                            :: clear   => Source_ANATQ_set_clear    ! Clear both variables and their combined arrays
 
    END type ANATQ_set_type
 
@@ -81,7 +81,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ANATQ_forward(this, var_name)
+   SUBROUTINE Source_ANATQ_forward(this, var_name)
 
 !-----------------------------------------------------------------------------
       class(ANATQ_type), intent(inout)     :: this
@@ -164,11 +164,11 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, nobs*DEF_DA_ENS_NUM, MPI_REAL8, &
          p_address_master, p_comm_glb, p_err)
 
-   END SUBROUTINE ANATQ_forward
+   END SUBROUTINE Source_ANATQ_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ANATQ_clear(this)
+   SUBROUTINE Source_ANATQ_clear(this)
 
 !-----------------------------------------------------------------------------
       class(ANATQ_type), intent(inout)     :: this
@@ -176,11 +176,11 @@ CONTAINS
       CALL this%y%clear()
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
 
-   END SUBROUTINE ANATQ_clear
+   END SUBROUTINE Source_ANATQ_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ANATQ_set_forward(this)
+   SUBROUTINE Source_ANATQ_set_forward(this)
 
 !-----------------------------------------------------------------------------
       class(ANATQ_set_type), intent(inout) :: this
@@ -190,11 +190,11 @@ CONTAINS
       CALL this%rhref%forward('2MRH')
       CALL this%concat()
 
-   END SUBROUTINE ANATQ_set_forward
+   END SUBROUTINE Source_ANATQ_set_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ANATQ_set_concat(this)
+   SUBROUTINE Source_ANATQ_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(ANATQ_set_type), intent(inout) :: this
@@ -222,11 +222,11 @@ CONTAINS
          this%hx_obs(nt+1:nt+nq,:) = this%rhref%hx_obs
       ENDIF
 
-   END SUBROUTINE ANATQ_set_concat
+   END SUBROUTINE Source_ANATQ_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE ANATQ_set_clear(this)
+   SUBROUTINE Source_ANATQ_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(ANATQ_set_type), intent(inout) :: this
@@ -240,8 +240,8 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
 
-   END SUBROUTINE ANATQ_set_clear
+   END SUBROUTINE Source_ANATQ_set_clear
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_ANATQ
+END MODULE MOD_DA_Source_ANATQ
 #endif
