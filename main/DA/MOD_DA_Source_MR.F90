@@ -1,6 +1,6 @@
 #include <define.h>
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_MR
+MODULE MOD_DA_Source_MR
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   MODIS snow-cover observation source for snow-depth data assimilation.
@@ -23,7 +23,7 @@ MODULE MOD_DA_Data_MR
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
    USE MOD_Vars_TimeVariables, ONLY: z0m
-   USE MOD_DA_Data_GridType
+   USE MOD_DA_Type_Grid
    USE MOD_SnowFraction
    USE MOD_Block
    USE MOD_DA_Vars_TimeVars
@@ -40,9 +40,9 @@ MODULE MOD_DA_Data_MR
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => MR_init         ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => MR_forward      ! Compute model- and observation-space H(x)
-      procedure, PUBLIC                   :: clear      => MR_clear        ! Clear current observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => Source_MR_init         ! Initialize the observation reader and grid mapping
+      procedure, PUBLIC                   :: forward    => Source_MR_forward      ! Compute model- and observation-space H(x)
+      procedure, PUBLIC                   :: clear      => Source_MR_clear        ! Clear current observations and H(x), retaining the mapping
 
    END type MR_type
 
@@ -73,10 +73,10 @@ MODULE MOD_DA_Data_MR
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => MR_set_init
-      procedure, PUBLIC                   :: concat     => MR_set_concat
-      procedure, PUBLIC                   :: forward    => MR_set_forward
-      procedure, PUBLIC                   :: clear      => MR_set_clear
+      procedure, PUBLIC                   :: init       => Source_MR_set_init
+      procedure, PUBLIC                   :: concat     => Source_MR_set_concat
+      procedure, PUBLIC                   :: forward    => Source_MR_set_forward
+      procedure, PUBLIC                   :: clear      => Source_MR_set_clear
 
    END type MR_set_type
 
@@ -85,7 +85,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_init(this, source_name, sensor_name, var_name, istream)
+   SUBROUTINE Source_MR_init(this, source_name, sensor_name, var_name, istream)
 
 !-----------------------------------------------------------------------------
       class(MR_type), intent(inout)       :: this
@@ -96,11 +96,11 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
 
-   END SUBROUTINE MR_init
+   END SUBROUTINE Source_MR_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_forward(this, idate, deltim)
+   SUBROUTINE Source_MR_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(MR_type), intent(inout)       :: this                          ! MODIS observation source object
@@ -276,11 +276,11 @@ CONTAINS
 #endif
 #endif
 
-   END SUBROUTINE MR_forward
+   END SUBROUTINE Source_MR_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_clear(this)
+   SUBROUTINE Source_MR_clear(this)
 
 !-----------------------------------------------------------------------------
       class(MR_type), intent(inout)       :: this
@@ -289,11 +289,11 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE MR_clear
+   END SUBROUTINE Source_MR_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_init(this, configs)
+   SUBROUTINE Source_MR_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(MR_set_type), intent(inout)   :: this
@@ -318,11 +318,11 @@ CONTAINS
             this%cfgs(is)%var_name, this%cfgs(is)%istream)
       ENDDO
 
-   END SUBROUTINE MR_set_init
+   END SUBROUTINE Source_MR_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_clear(this)
+   SUBROUTINE Source_MR_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(MR_set_type), intent(inout)   :: this
@@ -339,11 +339,11 @@ CONTAINS
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE MR_set_clear
+   END SUBROUTINE Source_MR_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_concat(this)
+   SUBROUTINE Source_MR_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(MR_set_type), intent(inout)   :: this
@@ -380,11 +380,11 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE MR_set_concat
+   END SUBROUTINE Source_MR_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_forward(this, idate, deltim)
+   SUBROUTINE Source_MR_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(MR_set_type), intent(inout)   :: this
@@ -398,8 +398,8 @@ CONTAINS
       ENDDO
       CALL this%concat()
 
-   END SUBROUTINE MR_set_forward
+   END SUBROUTINE Source_MR_set_forward
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_MR
+END MODULE MOD_DA_Source_MR
 #endif

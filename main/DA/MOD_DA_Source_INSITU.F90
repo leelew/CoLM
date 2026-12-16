@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_INSITU
+MODULE MOD_DA_Source_INSITU
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   In-situ observation handling for data assimilation.
@@ -40,7 +40,7 @@ MODULE MOD_DA_Data_INSITU
    USE MOD_Vars_Global
    USE MOD_Vars_1DForcing
    USE MOD_SPMD_Task
-   USE MOD_DA_Data_SiteType
+   USE MOD_DA_Type_Site
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -55,9 +55,9 @@ MODULE MOD_DA_Data_INSITU
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => INSITU_init         ! Initialize the observation stream configuration
-      procedure, PUBLIC                        :: forward    => INSITU_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                        :: clear      => INSITU_clear        ! Clear current observations, mapping, and H(x)
+      procedure, PUBLIC                        :: init       => Source_INSITU_init         ! Initialize the observation stream configuration
+      procedure, PUBLIC                        :: forward    => Source_INSITU_forward      ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                        :: clear      => Source_INSITU_clear        ! Clear current observations, mapping, and H(x)
 
    END type INSITU_type
 
@@ -90,10 +90,10 @@ MODULE MOD_DA_Data_INSITU
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => INSITU_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                        :: concat     => INSITU_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                        :: forward    => INSITU_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                        :: clear      => INSITU_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                        :: init       => Source_INSITU_set_init     ! Initialize all observation streams
+      procedure, PUBLIC                        :: concat     => Source_INSITU_set_concat   ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                        :: forward    => Source_INSITU_set_forward  ! Run forward calculations for all streams and combine their records
+      procedure, PUBLIC                        :: clear      => Source_INSITU_set_clear    ! Clear current observations and H(x), retaining stream configurations
 
    END type INSITU_set_type
 
@@ -103,7 +103,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_init(this, source_name, sensor_name, var_name)
+   SUBROUTINE Source_INSITU_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
       class(INSITU_type), intent(inout)        :: this
@@ -113,11 +113,11 @@ CONTAINS
 
       CALL this%y%init(source_name, sensor_name, var_name)
 
-   END SUBROUTINE INSITU_init
+   END SUBROUTINE Source_INSITU_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_forward(this, idate, deltim)
+   SUBROUTINE Source_INSITU_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(INSITU_type), intent(inout)        :: this
@@ -212,11 +212,11 @@ CONTAINS
 
       deallocate(owner)
 
-   END SUBROUTINE INSITU_forward
+   END SUBROUTINE Source_INSITU_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_clear(this)
+   SUBROUTINE Source_INSITU_clear(this)
 
 !-----------------------------------------------------------------------------
       class(INSITU_type), intent(inout)        :: this
@@ -225,11 +225,11 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE INSITU_clear
+   END SUBROUTINE Source_INSITU_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_init(this, configs)
+   SUBROUTINE Source_INSITU_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(INSITU_set_type),    intent(inout) :: this
@@ -255,11 +255,11 @@ CONTAINS
             configs(i)%sensor_name, configs(i)%var_name)
       ENDDO
 
-   END SUBROUTINE INSITU_set_init
+   END SUBROUTINE Source_INSITU_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_clear(this)
+   SUBROUTINE Source_INSITU_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(INSITU_set_type), intent(inout)    :: this
@@ -279,11 +279,11 @@ CONTAINS
          ENDDO
       ENDIF
 
-   END SUBROUTINE INSITU_set_clear
+   END SUBROUTINE Source_INSITU_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_forward(this, idate, deltim)
+   SUBROUTINE Source_INSITU_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(INSITU_set_type), intent(inout)    :: this
@@ -297,11 +297,11 @@ CONTAINS
       ENDDO
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE INSITU_set_forward
+   END SUBROUTINE Source_INSITU_set_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_concat(this)
+   SUBROUTINE Source_INSITU_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(INSITU_set_type), intent(inout)    :: this
@@ -347,8 +347,8 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE INSITU_set_concat
+   END SUBROUTINE Source_INSITU_set_concat
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_INSITU
+END MODULE MOD_DA_Source_INSITU
 #endif

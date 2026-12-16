@@ -306,18 +306,18 @@ OBJS_MAIN = \
 				MOD_DA_Operator_EM.o                      \
 				MOD_DA_EnKF.o                             \
 				MOD_DA_Ens.o                              \
-				MOD_DA_Data_GridType.o                    \
-				MOD_DA_Data_SiteType.o                    \
-				MOD_DA_Data_PseudoType.o                  \
-				MOD_DA_Data_PM.o                          \
-				MOD_DA_Data_MR.o                          \
-				MOD_DA_Data_INSITU.o                      \
-				MOD_DA_Data_ST.o                          \
-				MOD_DA_Data_TQ.o                          \
-				MOD_DA_Data_SNOW.o                        \
+				MOD_DA_Type_Grid.o                    \
+				MOD_DA_Type_Site.o                    \
+				MOD_DA_Type_Pseudo.o                  \
+				MOD_DA_Source_PM.o                          \
+				MOD_DA_Source_MR.o                          \
+				MOD_DA_Source_INSITU.o                      \
+				MOD_DA_Target_ST.o                          \
+				MOD_DA_Target_TQ.o                          \
+				MOD_DA_Target_SNOW.o                        \
 				MOD_DA_Assim_TQ.o                         \
-				MOD_DA_Data_ANATQ.o                       \
-				MOD_DA_Data_SM.o                          \
+				MOD_DA_Source_ANATQ.o                       \
+				MOD_DA_Target_SM.o                          \
 				MOD_DA_Assim_SM.o                         \
 				MOD_DA_Assim_ST.o                         \
 				MOD_DA_Assim_SNOW.o                       \

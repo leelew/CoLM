@@ -26,7 +26,7 @@ MODULE MOD_DA_Assim_SM
    USE MOD_Namelist
    USE MOD_SPMD_Task
    USE MOD_Const_Physical
-   USE MOD_DA_Data_SM
+   USE MOD_DA_Target_SM
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
    USE MOD_DA_Vars_TimeInVars

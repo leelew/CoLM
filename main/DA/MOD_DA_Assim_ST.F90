@@ -26,7 +26,7 @@ MODULE MOD_DA_Assim_ST
    USE MOD_LandPatch
    USE MOD_Namelist
    USE MOD_SPMD_Task
-   USE MOD_DA_Data_ST
+   USE MOD_DA_Target_ST
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE

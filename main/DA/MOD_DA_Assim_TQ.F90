@@ -24,7 +24,7 @@ MODULE MOD_DA_Assim_TQ
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_1DForcing
-   USE MOD_DA_Data_TQ
+   USE MOD_DA_Target_TQ
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE

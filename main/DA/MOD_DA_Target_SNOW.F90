@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_SNOW
+MODULE MOD_DA_Target_SNOW
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Observation handling for snow-depth data assimilation.
@@ -28,7 +28,7 @@ MODULE MOD_DA_Data_SNOW
    USE MOD_Namelist
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_MR
+   USE MOD_DA_Source_MR
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -55,12 +55,12 @@ MODULE MOD_DA_Data_SNOW
 
    CONTAINS
 
-      procedure                            :: init       => Snow_type_init    ! Configure enabled sources and assimilation parameters
-      procedure                            :: forward    => Snow_type_forward ! Compute model- and observation-space H(x)
-      procedure                            :: save       => Snow_type_save    ! Copy MR patch H(x) into forecast or analysis diagnostics
-      procedure                            :: clear      => Snow_type_clear   ! Clear current observations and H(x)
-      procedure                            :: concat     => Snow_type_concat  ! Combine observations and matching ensemble H(x)
-      procedure                            :: prepare    => Snow_type_prepare ! Prepare the local observation package for LETKF
+      procedure                            :: init       => Target_SNOW_init    ! Configure enabled sources and assimilation parameters
+      procedure                            :: forward    => Target_SNOW_forward ! Compute model- and observation-space H(x)
+      procedure                            :: save       => Target_SNOW_save    ! Copy MR patch H(x) into forecast or analysis diagnostics
+      procedure                            :: clear      => Target_SNOW_clear   ! Clear current observations and H(x)
+      procedure                            :: concat     => Target_SNOW_concat  ! Combine observations and matching ensemble H(x)
+      procedure                            :: prepare    => Target_SNOW_prepare ! Prepare the local observation package for LETKF
 
    END type Snow_type
 
@@ -79,7 +79,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Snow_type_init(this, configs)
+   SUBROUTINE Target_SNOW_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(Snow_type),      intent(inout) :: this
@@ -118,11 +118,11 @@ CONTAINS
          deallocate(mr_configs)
       ENDIF
 
-   END SUBROUTINE Snow_type_init
+   END SUBROUTINE Target_SNOW_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Snow_type_clear(this)
+   SUBROUTINE Target_SNOW_clear(this)
 
 !-----------------------------------------------------------------------------
       class(Snow_type), intent(inout)      :: this
@@ -136,11 +136,11 @@ CONTAINS
 
       CALL this%mr%clear()
 
-   END SUBROUTINE Snow_type_clear
+   END SUBROUTINE Target_SNOW_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Snow_type_concat(this)
+   SUBROUTINE Target_SNOW_concat(this)
 
 !-----------------------------------------------------------------------------
       class(Snow_type), intent(inout)      :: this
@@ -167,11 +167,11 @@ CONTAINS
       this%hx_obs    = this%mr%hx_obs
       this%sigma = this%mr%sigma
 
-   END SUBROUTINE Snow_type_concat
+   END SUBROUTINE Target_SNOW_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Snow_type_forward(this, idate, deltim)
+   SUBROUTINE Target_SNOW_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(Snow_type), intent(inout)      :: this
@@ -181,11 +181,11 @@ CONTAINS
       IF (this%use_mr) CALL this%mr%forward(idate, deltim)
       CALL this%concat()
 
-   END SUBROUTINE Snow_type_forward
+   END SUBROUTINE Target_SNOW_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Snow_type_save(this, is_analysis)
+   SUBROUTINE Target_SNOW_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(Snow_type), intent(in)         :: this
@@ -254,11 +254,11 @@ CONTAINS
          ENDIF
       ENDDO
 
-   END SUBROUTINE Snow_type_save
+   END SUBROUTINE Target_SNOW_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Snow_type_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE Target_SNOW_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(Snow_type),         intent(in) :: this
@@ -310,8 +310,8 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE Snow_type_prepare
+   END SUBROUTINE Target_SNOW_prepare
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_SNOW
+END MODULE MOD_DA_Target_SNOW
 #endif
