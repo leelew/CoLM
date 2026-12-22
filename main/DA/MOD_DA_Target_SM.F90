@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_SM
+MODULE MOD_DA_Target_SM
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Observation handling for soil moisture data assimilation.
@@ -36,8 +36,8 @@ MODULE MOD_DA_Data_SM
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_PM
-   USE MOD_DA_Data_ANATQ
+   USE MOD_DA_Source_PM
+   USE MOD_DA_Source_ANATQ
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -67,12 +67,12 @@ MODULE MOD_DA_Data_SM
 
    CONTAINS
 
-      procedure                           :: init       => SM_type_init     ! Configure enabled sources and assimilation parameters
-      procedure                           :: forward    => SM_type_forward  ! Compute model- and observation-space H(x) from enabled sources
-      procedure                           :: save       => SM_type_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
-      procedure                           :: clear      => SM_type_clear    ! Deallocate combined records and clear source observations
-      procedure                           :: concat     => SM_type_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
-      procedure                           :: prepare    => SM_type_prepare  ! Prepare 'data package' used for data assimilation at each patch
+      procedure                           :: init       => Target_SM_init     ! Configure enabled sources and assimilation parameters
+      procedure                           :: forward    => Target_SM_forward  ! Compute model- and observation-space H(x) from enabled sources
+      procedure                           :: save       => Target_SM_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
+      procedure                           :: clear      => Target_SM_clear    ! Deallocate combined records and clear source observations
+      procedure                           :: concat     => Target_SM_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
+      procedure                           :: prepare    => Target_SM_prepare  ! Prepare 'data package' used for data assimilation at each patch
 
    END type SM_type
 
@@ -92,7 +92,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SM_type_init(this, configs)
+   SUBROUTINE Target_SM_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(SM_type),       intent(inout) :: this
@@ -137,11 +137,11 @@ CONTAINS
       ! Enable temperature and humidity analysis pseudo-observations.
       this%use_anatq = any(configs%source_name == 'ANATQ')
 
-   END SUBROUTINE SM_type_init
+   END SUBROUTINE Target_SM_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SM_type_clear(this)
+   SUBROUTINE Target_SM_clear(this)
 
 !-----------------------------------------------------------------------------
       class(SM_type), intent(inout)       :: this
@@ -156,11 +156,11 @@ CONTAINS
       CALL this%pm%clear()
       CALL this%anatq%clear()
 
-   END SUBROUTINE SM_type_clear
+   END SUBROUTINE Target_SM_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SM_type_concat(this)
+   SUBROUTINE Target_SM_concat(this)
 
 !-----------------------------------------------------------------------------
       class(SM_type), intent(inout)       :: this
@@ -211,11 +211,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE SM_type_concat
+   END SUBROUTINE Target_SM_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SM_type_forward(this, idate, deltim)
+   SUBROUTINE Target_SM_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(SM_type),     intent(inout)   :: this
@@ -226,11 +226,11 @@ CONTAINS
       IF (this%use_anatq) CALL this%anatq%forward()
       CALL this%concat()
 
-   END SUBROUTINE SM_type_forward
+   END SUBROUTINE Target_SM_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SM_type_save(this, is_analysis)
+   SUBROUTINE Target_SM_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(SM_type), intent(in)          :: this
@@ -285,11 +285,11 @@ CONTAINS
          ENDIF
       ENDDO
 
-   END SUBROUTINE SM_type_save
+   END SUBROUTINE Target_SM_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SM_type_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE Target_SM_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(SM_type),         intent(in)  :: this
@@ -338,8 +338,8 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE SM_type_prepare
+   END SUBROUTINE Target_SM_prepare
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_SM
+END MODULE MOD_DA_Target_SM
 #endif
