@@ -19,9 +19,8 @@ MODULE MOD_DA_Data_ST
 !      configurations and spatial mappings for subsequent forward calls.
 !
 ! SUPPORTED:
-!   PM:
-!      Passive microwave brightness temperatures (TB_H / TB_V) and retrieved
-!      soil moisture products (SM).
+!   PM_TB:
+!      Passive microwave brightness temperatures (TB_H / TB_V).
 !
 ! HISTORY:
 !   Lu Li, 05/2026: First implementation

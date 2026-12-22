@@ -18,9 +18,9 @@ MODULE MOD_DA_Data_SCREEN
 !      source configurations for subsequent forward calls.
 !
 ! SUPPORTED:
-!   INSITU:
-!      SYNOP observations of 2 m temperature (T2M) and relative humidity
-!      (RH2M) for the T2M and Q2M analysis targets, respectively.
+!   INSITU_T2M & RH2M:
+!      Station observations of 2 m temperature (2MT) and relative humidity
+!      (2MRH), such as SYNOP records.
 !
 ! HISTORY:
 !   Lu Li, 11/2026: DA v1.0
