@@ -10,8 +10,8 @@ MODULE MOD_DA_Data_GridType
 !   mapping to land patches, and per-timestep aggregated observation vectors.
 !
 !   Source-specific modules for passive microwave (PM), GNSS reflectometry
-!   (GNSS-R), and moderate-resolution optical/thermal remote sensing (MR)
-!   build on this type to share storage and search logic.
+!   (GNSS-R), and optical remote sensing (OPT) build on this type to 
+!   share storage and search logic.
 !
 ! WORKFLOW:
 !   1. Init: Define a regular global grid from longitude/latitude intervals
@@ -43,11 +43,7 @@ MODULE MOD_DA_Data_GridType
 !   +--------+----------+----------------------+----------------------------+
 !   | GNSS   | DDM      | Soil moisture        | FY3E, CYGNSS               |
 !   +--------+----------+----------------------+----------------------------+
-!   | MR     | LST      | Land surface         | MODIS LST, VIIRS LST, FY3F |
-!   |        |          | temperature, soil    |                            |
-!   |        |          | temperature          |                            |
-!   +--------+----------+----------------------+----------------------------+
-!   | MR     | fSCA     | Snow variables       | MODIS, VIIRS, FY3F         |
+!   | OPT    | fSCA     | Snow depth           | MODIS, VIIRS, FY3F         |
 !   +--------+----------+----------------------+----------------------------+
 !
 ! HISTORY:
