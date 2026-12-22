@@ -168,11 +168,11 @@ CONTAINS
 
       ! Initialize persistent variables
       IF (.not. initialized) THEN
-         CALL random_seed()
-         allocate(r_prev_forc (numpatch, nvar_forc,DEF_DA_ENS_NUM))
-         allocate(r_curr_forc (numpatch, nvar_forc,DEF_DA_ENS_NUM))
-         allocate(r_prev_sm   (numpatch, nvar_sm,  DEF_DA_ENS_NUM))
-         allocate(r_curr_sm   (numpatch, nvar_sm,  DEF_DA_ENS_NUM))
+         CALL random_seed(put=spread(42, 1, 64))
+         allocate(r_prev_forc (numpatch,nvar_forc,DEF_DA_ENS_NUM))
+         allocate(r_curr_forc (numpatch,nvar_forc,DEF_DA_ENS_NUM))
+         allocate(r_prev_sm   (numpatch,nvar_sm,  DEF_DA_ENS_NUM))
+         allocate(r_curr_sm   (numpatch,nvar_sm,  DEF_DA_ENS_NUM))
          allocate(r_prev_snow (numpatch, nvar_snow,DEF_DA_ENS_NUM))
          allocate(r_curr_snow (numpatch, nvar_snow,DEF_DA_ENS_NUM))
          r_prev_forc = 0.0_r8
