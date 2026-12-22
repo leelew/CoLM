@@ -21,6 +21,8 @@ MODULE MOD_DA_Data_SNOW
 !   OPT_fSCA:
 !      Fractional snow-covered area (fSCA) retrieved from 
 !      optical satellite observations.
+!   INSITU_SD:
+!      Snow depth (SD) and its error standard deviation [m].
 !
 ! HISTORY:
 !   Zhuo Wang, 11/2026: DA v1.0
@@ -31,6 +33,7 @@ MODULE MOD_DA_Data_SNOW
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
    USE MOD_DA_Data_OPT
+   USE MOD_DA_Data_INSITU
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -46,12 +49,13 @@ MODULE MOD_DA_Data_SNOW
       real(r8)                             :: locr                            ! Gaussian localization length scale [km]
       real(r8)                             :: infl                            ! Background error covariance inflation factor
 
+      type(INSITU_set_type)                :: insitu                          ! Station snow depth and ensemble H(x)
       type(OPT_set_type)                   :: opt                             ! Optical observations and ensemble H(x)
 
       integer                              :: nobs = 0                        ! Total number of observations across enabled sources
       real(r8), allocatable                :: lat(:)                          ! Observation latitudes [deg]
       real(r8), allocatable                :: lon(:)                          ! Observation longitudes [deg]
-      real(r8), allocatable                :: y(:)                            ! Observed fractional snow cover
+      real(r8), allocatable                :: y(:)                            ! Fractional snow cover [0-1] or depth [m]
       real(r8), allocatable                :: hx_obs(:,:)                     ! Observation-space ensemble H(x)
       real(r8), allocatable                :: sigma(:)                        ! Observation error standard deviations
 
@@ -83,11 +87,12 @@ CONTAINS
    SUBROUTINE SNOW_type_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(SNOW_type),      intent(inout) :: this
-      type(SNOW_config_type), intent(in)   :: configs(:)
+      class(SNOW_type),      intent(inout)  :: this
+      type(SNOW_config_type), intent(in)    :: configs(:)
 
-      integer                              :: i, iopt, nopt
-      type(OPT_config_type), allocatable   :: opt_configs(:)
+      integer                               :: i, iopt, nopt
+      type(INSITU_config_type), allocatable :: sites(:)
+      type(OPT_config_type), allocatable    :: opt_configs(:)
 !-----------------------------------------------------------------------------
       CALL this%clear()
       IF (allocated(this%cfgs)) deallocate(this%cfgs)
@@ -118,6 +123,14 @@ CONTAINS
          deallocate(opt_configs)
       ENDIF
 
+      ! Preserve station order within the SNOW streams.
+      allocate(sites(size(configs)))
+      sites%source_name = configs%source_name
+      sites%sensor_name = configs%sensor_name
+      sites%var_name    = configs%var_name
+      CALL this%insitu%init(pack(sites, (sites%source_name == 'SITE' .or. &
+         sites%source_name == 'site') .and. sites%var_name == 'SD'))
+
    END SUBROUTINE SNOW_type_init
 
 !-----------------------------------------------------------------------------
@@ -134,6 +147,7 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
       CALL this%opt%clear()
+      CALL this%insitu%clear()
 
    END SUBROUTINE SNOW_type_clear
 
@@ -155,6 +169,7 @@ CONTAINS
 
       ! Count observations from all enabled sources.
       IF (this%use_opt) this%nobs = this%nobs + this%opt%nobs
+      IF (this%insitu%nobs > 0) this%nobs = this%nobs + this%insitu%nobs
       IF (this%nobs == 0) RETURN
 
       allocate(this%lat   (this%nobs))
@@ -176,6 +191,15 @@ CONTAINS
             offset = offset + n
          ENDIF
       ENDIF
+      IF (this%insitu%nobs > 0) THEN
+         n = this%insitu%nobs
+         this%lat   (offset+1:offset+n)   = this%insitu%lat
+         this%lon   (offset+1:offset+n)   = this%insitu%lon
+         this%y     (offset+1:offset+n)   = this%insitu%y
+         this%hx_obs(offset+1:offset+n,:) = this%insitu%hx_obs
+         this%sigma (offset+1:offset+n)   = this%insitu%sigma
+         offset = offset + n
+      ENDIF
 
    END SUBROUTINE SNOW_type_concat
 
@@ -188,6 +212,7 @@ CONTAINS
       real(r8),         intent(in)         :: deltim
 !-----------------------------------------------------------------------------
       IF (this%use_opt) CALL this%opt%forward(idate, deltim)
+      IF (this%insitu%nsensor > 0) CALL this%insitu%forward(idate, deltim)
       CALL this%concat()
 
    END SUBROUTINE SNOW_type_forward
@@ -196,10 +221,11 @@ CONTAINS
 
    SUBROUTINE SNOW_type_save(this, is_analysis)
 !-----------------------------------------------------------------------------
-      class(SNOW_type), intent(in)         :: this
-      logical,        intent(in)           :: is_analysis
+      class(SNOW_type), target, intent(in) :: this
+      logical,                 intent(in)  :: is_analysis
 
-      integer                              :: istream, is, iopt, np, iens
+      integer                              :: istream, is, iopt, isite, np
+      real(r8), pointer                    :: hx(:,:)
       logical                              :: valid_hx
 !-----------------------------------------------------------------------------
       IF (.not. p_is_worker .or. numpatch == 0) RETURN
@@ -217,35 +243,40 @@ CONTAINS
       ENDDO
 
       iopt = 0
+      isite = 0
       DO istream = 1, size(this%cfgs)
-         IF (trim(this%cfgs(istream)%source_name) == 'OPT') THEN
+         is = this%cfgs(istream)%istream
+         SELECT CASE (trim(this%cfgs(istream)%source_name))
+         CASE ('OPT')
             iopt = iopt + 1
-            is = this%cfgs(istream)%istream
             IF (this%opt%sensors(iopt)%y%nobs == 0) CYCLE
+            IF (.not. allocated(this%opt%sensors(iopt)%hx_model)) CYCLE
+            hx => this%opt%sensors(iopt)%hx_model
+         CASE ('SITE', 'site')
+            IF (trim(this%cfgs(istream)%var_name) /= 'SD') CYCLE
+            isite = isite + 1
+            IF (this%insitu%sensors(isite)%y%nobs == 0) CYCLE
+            IF (.not. allocated(this%insitu%sensors(isite)%hx_model)) CYCLE
+            hx => this%insitu%sensors(isite)%hx_model
+         CASE DEFAULT
+            CYCLE
+         END SELECT
 
+         IF (.not. is_analysis) hx_ol(is,:) = hx(0,:)
+         IF (.not. DEF_DA) CYCLE
+
+         DO np = 1, numpatch
+            valid_hx = all(hx(1:DEF_DA_ENS_NUM,np) /= spval)
             IF (is_analysis) THEN
-               DO np = 1, numpatch
-                  valid_hx = all(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
-                  DO iens = 1, DEF_DA_ENS_NUM
-                     hx_a_ens(is,iens,np) = this%opt%sensors(iopt)%hx_model(iens,np)
-                  ENDDO
-                  IF (valid_hx) hx_a(is,np) = &
-                     sum(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-               ENDDO
+               hx_a_ens(is,:,np) = hx(1:DEF_DA_ENS_NUM,np)
+               IF (valid_hx) hx_a(is,np) = &
+                  sum(hx(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
             ELSE
-               DO np = 1, numpatch
-                  hx_ol(is,np) = this%opt%sensors(iopt)%hx_model(0,np)
-                  IF (.not. DEF_DA) CYCLE
-                  valid_hx = all(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
-                  DO iens = 1, DEF_DA_ENS_NUM
-                     hx_f_ens(is,iens,np) = this%opt%sensors(iopt)%hx_model(iens,np)
-                  ENDDO
-                  IF (valid_hx) hx_f(is,np) = &
-                     sum(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-               ENDDO
+               hx_f_ens(is,:,np) = hx(1:DEF_DA_ENS_NUM,np)
+               IF (valid_hx) hx_f(is,np) = &
+                  sum(hx(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
             ENDIF
-
-         ENDIF
+         ENDDO
       ENDDO
 
    END SUBROUTINE SNOW_type_save
@@ -279,7 +310,8 @@ CONTAINS
          IF (dlon > 180.0_r8) dlon = 360.0_r8 - dlon
          valid(iobs) = dlat < this%dres .and. dlon < this%dres .and. &
             this%y(iobs) /= spval .and. &
-            this%y(iobs) >= 0.0_r8 .and. this%y(iobs) <= 1.0_r8 .and. &
+            this%y(iobs) >= 0.0_r8 .and. &
+            (iobs > this%opt%nobs .or. this%y(iobs) <= 1.0_r8) .and. &
             this%sigma(iobs) /= spval .and. this%sigma(iobs) > 0.0_r8 .and. &
             all(this%hx_obs(iobs,:) /= spval)
       ENDDO
