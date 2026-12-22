@@ -1,24 +1,36 @@
 #include <define.h>
+
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_MR
+MODULE MOD_DA_Data_OPT
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
-!   Moderate-resolution satellite snow-cover observations for
-!   snow-depth data assimilation, including MODIS snow-cover products.
+!   Optical remote sensing observation handling for data assimilation.
+!
+!   This module defines one optical observation stream (OPT_type) and a
+!   collection of streams (OPT_set_type). Each stream represents one
+!   source/sensor/variable configuration and owns the observation reader,
+!   patch-space forward calculation, and mapping to observation-grid cells.
 !
 ! WORKFLOW:
-!   1. Init: Store observation stream configurations and initialize
-!      the reference grid and spatial mapping through GridType.
-!   2. Forward: Read satellite observations, compute model-space H(x)
-!      using the snow depletion curve, map ensemble H(x) to the
-!      observation grid, and gather and broadcast the results.
-!      Concatenate observations from configured streams.
-!   3. Clear: Release current observations and H(x), retaining
-!      configurations and spatial mappings.
+!   1. Init: Store the stream configuration and initialize GridType to
+!      define the observation grid and build the patch mapping.
+!   2. Forward: Read current observations through GridType and compute H(x)
+!      on model patches. For assimilation, map patch H(x) to the observation
+!      grid and extract values at the current observation locations. Gather
+!      and broadcast observation-space H(x) across all processes. For
+!      multiple streams, concatenate observations and matching H(x).
+!   3. Clear: Release current observations and H(x), retaining the stream
+!      configuration, reference grid, and spatial mapping.
+!
+! SUPPORTED:
+!   fSCA:
+!      Fractional snow-covered area retrieved from optical satellite
+!      observations [0-1]. The snow depletion curve computes H(x) from
+!      snow water equivalent and snow depth.
 !
 ! HISTORY:
-!   Zhuo Wang, 11/2026: Moderate-resolution snow observation module
-!                      development and refactoring.
+!   Zhuo Wang, 11/2026: Snow observation module development and refactoring.
+!   Lu Li, 12/2026: DA v1.0
 !-----------------------------------------------------------------------------
    USE MOD_Precision
    USE MOD_SPMD_Task
@@ -32,9 +44,9 @@ MODULE MOD_DA_Data_MR
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
-! MODIS observation derived type.
+! Optical observation derived type
 !-----------------------------------------------------------------------------
-   type :: MR_type
+   type :: OPT_type
 
       real(r8), allocatable               :: hx_model(:,:)                 ! Model-space H(x) on local patches
       type(grid_obs_type)                 :: y                             ! Observations, reference grid, and patch mapping
@@ -42,29 +54,29 @@ MODULE MOD_DA_Data_MR
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => MR_init         ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => MR_forward      ! Compute model- and observation-space H(x)
-      procedure, PUBLIC                   :: clear      => MR_clear        ! Clear current observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => OPT_init        ! Initialize the observation reader and grid mapping
+      procedure, PUBLIC                   :: forward    => OPT_forward     ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                   :: clear      => OPT_clear       ! Clear observations and H(x), retaining the mapping
 
-   END type MR_type
+   END type OPT_type
 
-   type :: MR_config_type
+   type :: OPT_config_type
 
       character(len=16)                   :: source_name
       character(len=32)                   :: sensor_name
       character(len=16)                   :: var_name
       integer                             :: istream
 
-   END type MR_config_type
+   END type OPT_config_type
 
 !-----------------------------------------------------------------------------
-! Collection of MODIS observation streams and their combined data.
+! Collection of optical observation streams and their combined data.
 !-----------------------------------------------------------------------------
-   type :: MR_set_type
+   type :: OPT_set_type
 
       integer                             :: nsensor = 0                   ! Number of configured observation streams
-      type(MR_type), allocatable          :: sensors(:)                    ! Individual observation streams
-      type(MR_config_type), allocatable   :: cfgs(:)                       ! Configuration of each observation stream
+      type(OPT_type), allocatable         :: sensors(:)                    ! Individual observation streams
+      type(OPT_config_type), allocatable  :: cfgs(:)                       ! Configuration of each observation stream
 
       integer                             :: nobs = 0                      ! Total number of observations across streams
       real(r8), allocatable               :: lat(:)                        ! Observation latitudes
@@ -75,48 +87,49 @@ MODULE MOD_DA_Data_MR
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => MR_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => MR_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => MR_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                   :: clear      => MR_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                   :: init       => OPT_set_init    ! Initialize all observation streams
+      procedure, PUBLIC                   :: concat     => OPT_set_concat  ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                   :: forward    => OPT_set_forward ! Run all streams and combine their records
+      procedure, PUBLIC                   :: clear      => OPT_set_clear   ! Clear observations and H(x), retaining configurations
 
-   END type MR_set_type
+   END type OPT_set_type
 
 !-----------------------------------------------------------------------------
 CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_init(this, source_name, sensor_name, var_name, istream)
+   SUBROUTINE OPT_init(this, source_name, sensor_name, var_name, istream)
 
 !-----------------------------------------------------------------------------
-      class(MR_type), intent(inout)       :: this
-      character(len=*), intent(in)        :: source_name 
-      character(len=*), intent(in)        :: sensor_name 
+      class(OPT_type),  intent(inout)     :: this
+      character(len=*), intent(in)        :: source_name
+      character(len=*), intent(in)        :: sensor_name
       character(len=*), intent(in)        :: var_name
-      integer, intent(in)                 :: istream
+      integer,          intent(in)        :: istream
 !-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
 
-   END SUBROUTINE MR_init
+   END SUBROUTINE OPT_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_forward(this, idate, deltim)
+   SUBROUTINE OPT_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(MR_type), intent(inout)       :: this
-      integer,        intent(in)          :: idate(3)
-      real(r8),       intent(in)          :: deltim
+      class(OPT_type), intent(inout)      :: this
+      integer,         intent(in)         :: idate(3)
+      real(r8),        intent(in)         :: deltim
 
-      logical, allocatable                :: filter(:)                    ! Local patch mask used for mapping
-      real(r8)                            :: area_obs                     ! Mapped patch area in one observation grid cell
-      type(block_data_real8_2d)           :: area_wgrid                   ! Mapped patch area on obs world grid
-      type(block_data_real8_3d)           :: hx_wgrid                     ! Ensemble H(x) mapped to obs world grid
-      integer, allocatable                :: iloc(:)
-      integer, allocatable                :: tmp_idx(:)
+      real(r8)                            :: fmelt                         ! Snow depletion curve density factor [-]
+      logical,  allocatable               :: filter(:)                     ! Valid patches for grid mapping
+      real(r8)                            :: area_obs                      ! Valid patch area in the observation cell
+      type(block_data_real8_2d)           :: area_wgrid                    ! Valid patch area on the observation grid
+      type(block_data_real8_3d)           :: hx_wgrid                      ! Area-weighted H(x) on the observation grid
+      integer,  allocatable               :: iloc(:)
+      integer,  allocatable               :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
-      integer                             :: iobs, iens, np, nens
+      integer                             :: iobs, iens, np, ipart, ipol
       integer                             :: ib, jb, il, jl
       integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
 !-----------------------------------------------------------------------------
@@ -131,16 +144,23 @@ CONTAINS
       this%hx_model = spval
 
       IF (p_is_worker) THEN
-         nens = 0
-         IF (DEF_DA) nens = DEF_DA_ENS_NUM
          DO np = 1, numpatch
             IF (patchtype(np) >= 1) CYCLE
 
-            DO iens = 0, nens
-               IF (snowdp_ens(iens,np) == spval .or. scv_ens(iens,np) == spval) CYCLE
-               IF (snowdp_ens(iens,np) > 0.0_r8 .and. scv_ens(iens,np) <= 0.0_r8) CYCLE
-               CALL SDC(zlnd, scv_ens(iens,np), snowdp_ens(iens,np), this%hx_model(iens,np))
-            ENDDO
+            SELECT CASE (trim(this%y%var_name))
+!-----------------------------------------------------------------------------
+! Fractional snow-covered area retrieved from optical satellite observations.
+!-----------------------------------------------------------------------------
+            CASE ('fSCA')
+               DO iens = 0, DEF_DA_ENS_NUM
+                  IF (snowdp_ens(iens,np) == 0.0_r8) THEN
+                     this%hx_model(iens,np) = 0.0_r8
+                  ELSEIF (snowdp_ens(iens,np) > 0.0_r8) THEN
+                     fmelt = scv_ens(iens,np)/snowdp_ens(iens,np)/100.0_r8
+                     this%hx_model(iens,np) = tanh(snowdp_ens(iens,np)/(2.5_r8*zlnd*fmelt))
+                  ENDIF
+               ENDDO
+            END SELECT
          ENDDO
       ENDIF
 
@@ -170,17 +190,16 @@ CONTAINS
          DO iobs = 1, this%y%nobs
             ib = this%y%grid%xblk(this%y%jj(iobs))
             jb = this%y%grid%yblk(this%y%ii(iobs))
+            IF (ib == 0 .or. jb == 0) CYCLE
+            IF (gblock%pio(ib,jb) /= p_iam_glb) CYCLE
+
             il = this%y%grid%xloc(this%y%jj(iobs))
             jl = this%y%grid%yloc(this%y%ii(iobs))
-            IF (ib /= 0 .and. jb /= 0) THEN
-               IF (gblock%pio(ib,jb) == p_iam_glb) THEN
-                  area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
-                  IF (area_obs > 0 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
-                     ndata = ndata + 1
-                     iloc(ndata) = iobs
-                     this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
-                  ENDIF
-               ENDIF
+            area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
+            IF (area_obs > 0.0_r8 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
+               ndata = ndata + 1
+               iloc(ndata) = iobs
+               this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
             ENDIF
          ENDDO
 
@@ -195,11 +214,13 @@ CONTAINS
             CALL mpi_send(tmp_data, ndata*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, mpi_tag_data+1, p_comm_glb, p_err)
             deallocate(tmp_data)
          ENDIF
+#endif
          deallocate(iloc)
          IF (allocated(hx_wgrid%blk  )) deallocate(hx_wgrid%blk  )
          IF (allocated(area_wgrid%blk)) deallocate(area_wgrid%blk)
       ENDIF
 
+#ifdef USEMPI
       IF (p_is_master) THEN
          this%hx_obs = spval
 
@@ -224,82 +245,52 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 #endif
 
-   END SUBROUTINE MR_forward
+   END SUBROUTINE OPT_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SDC(zlnd, scv, snowdp, fsno)
+   SUBROUTINE OPT_clear(this)
 
 !-----------------------------------------------------------------------------
-! DESCRIPTION:
-!   Snow depletion curve observation operator derived from CoLM snowfraction.
-!   Convert snow water equivalent and snow depth to fractional snow cover.
-!-----------------------------------------------------------------------------
-      real(r8), intent(in)  :: zlnd    ! Aerodynamic roughness length over soil [m]
-      real(r8), intent(in)  :: scv     ! Snow water equivalent [kg/m2]
-      real(r8), intent(in)  :: snowdp  ! Snow depth [m]
-      real(r8), intent(out) :: fsno    ! Fractional snow cover [-]
-
-      real(r8) :: fmelt               ! Dimensionless melting factor
-      real(r8), parameter :: m = 1.0  ! Melting factor exponent used in CLM4.5
-!-----------------------------------------------------------------------------
-      fsno = 0.0
-      IF (snowdp > 0.) THEN
-         fmelt = (scv/snowdp/100.) ** m
-         fsno = tanh(snowdp/(2.5 * zlnd * fmelt))
-      ENDIF
-
-   END SUBROUTINE SDC
-
-!-----------------------------------------------------------------------------
-
-   SUBROUTINE MR_clear(this)
-
-!-----------------------------------------------------------------------------
-      class(MR_type), intent(inout)       :: this
+      class(OPT_type), intent(inout)      :: this
 !-----------------------------------------------------------------------------
       CALL this%y%clear()
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE MR_clear
+   END SUBROUTINE OPT_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_init(this, configs)
+   SUBROUTINE OPT_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(MR_set_type),   intent(inout) :: this
-      type(MR_config_type), intent(in)    :: configs(:)
+      class(OPT_set_type),  intent(inout) :: this
+      type(OPT_config_type), intent(in)   :: configs(:)
 
       integer                             :: i
 !-----------------------------------------------------------------------------
       CALL this%clear()
-      IF (allocated(this%sensors)) deallocate(this%sensors)
-      IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
-
-      this%nsensor = 0
-      this%nobs = 0
-      IF (size(configs) == 0) RETURN
+      IF (allocated(this%sensors)) deallocate(this%sensors, this%cfgs)
 
       this%nsensor = size(configs)
+      allocate(this%cfgs(this%nsensor), this%sensors(this%nsensor))
+      this%cfgs = configs
 
-      allocate(this%cfgs(size(configs)))
-      allocate(this%sensors(size(configs)))
-      DO i = 1, size(configs)
-         this%cfgs(i) = configs(i)
+      DO i = 1, this%nsensor
          CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
             this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%istream)
       ENDDO
 
-   END SUBROUTINE MR_set_init
+   END SUBROUTINE OPT_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_clear(this)
+   SUBROUTINE OPT_set_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(MR_set_type), intent(inout)   :: this
+      class(OPT_set_type), intent(inout)  :: this
+
       integer                             :: is
 !-----------------------------------------------------------------------------
       this%nobs = 0
@@ -308,19 +299,20 @@ CONTAINS
       IF (allocated(this%y     )) deallocate(this%y     )
       IF (allocated(this%sigma )) deallocate(this%sigma )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
-      IF (.not. allocated(this%sensors)) RETURN
+
       DO is = 1, this%nsensor
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE MR_set_clear
+   END SUBROUTINE OPT_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_concat(this)
+   SUBROUTINE OPT_set_concat(this)
 
 !-----------------------------------------------------------------------------
-      class(MR_set_type), intent(inout)   :: this
+      class(OPT_set_type), intent(inout)  :: this
+
       integer                             :: is, n, offset
 !-----------------------------------------------------------------------------
       this%nobs = 0
@@ -329,51 +321,53 @@ CONTAINS
       IF (allocated(this%y     )) deallocate(this%y     )
       IF (allocated(this%sigma )) deallocate(this%sigma )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
+      IF (.not. allocated(this%sensors)) RETURN
+
+      ! Combine observations and matching H(x) in stream order.
       DO is = 1, this%nsensor
-         IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
          this%nobs = this%nobs + this%sensors(is)%y%nobs
       ENDDO
       IF (this%nobs == 0) RETURN
-      allocate(this%lat(this%nobs))
-      allocate(this%lon(this%nobs))
-      allocate(this%y(this%nobs))
-      allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
-      allocate(this%sigma(this%nobs))
 
-      ! Concatenate observations and matching H(x) in stream order.
+      allocate(this%lat   (this%nobs))
+      allocate(this%lon   (this%nobs))
+      allocate(this%y     (this%nobs))
+      allocate(this%sigma (this%nobs))
+      allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
+
       offset = 0
       DO is = 1, this%nsensor
-         IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
          n = this%sensors(is)%y%nobs
          IF (n == 0) CYCLE
-         this%lat(offset+1:offset+n) = this%sensors(is)%y%lat
-         this%lon(offset+1:offset+n) = this%sensors(is)%y%lon
-         this%y(offset+1:offset+n) = this%sensors(is)%y%y
-         this%sigma(offset+1:offset+n) = this%sensors(is)%y%sigma
+
+         this%lat   (offset+1:offset+n)   = this%sensors(is)%y%lat
+         this%lon   (offset+1:offset+n)   = this%sensors(is)%y%lon
+         this%y     (offset+1:offset+n)   = this%sensors(is)%y%y
+         this%sigma (offset+1:offset+n)   = this%sensors(is)%y%sigma
          this%hx_obs(offset+1:offset+n,:) = this%sensors(is)%hx_obs
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE MR_set_concat
+   END SUBROUTINE OPT_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE MR_set_forward(this, idate, deltim)
+   SUBROUTINE OPT_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(MR_set_type), intent(inout)   :: this
-      integer,            intent(in)      :: idate(3)
-      real(r8),           intent(in)      :: deltim
+      class(OPT_set_type), intent(inout)  :: this
+      integer,             intent(in)     :: idate(3)
+      real(r8),            intent(in)     :: deltim
 
       integer                             :: is
 !-----------------------------------------------------------------------------
       DO is = 1, this%nsensor
          CALL this%sensors(is)%forward(idate, deltim)
       ENDDO
-      CALL this%concat()
+      IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE MR_set_forward
+   END SUBROUTINE OPT_set_forward
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_MR
+END MODULE MOD_DA_Data_OPT
 #endif

@@ -613,7 +613,7 @@ MODULE MOD_Namelist
 !    Mainly used by passive-microwave brightness temperature operators.
 !
 ! DEF_DA_OBS_RES(:)
-!    Target aggregation grid interval in degrees for each PM/MR stream.
+!    Target aggregation grid interval in degrees for each PM/OPT stream.
 !    The same interval is used for longitude and latitude.
 !
 ! DEF_DA_ENS_NUM

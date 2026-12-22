@@ -4,22 +4,23 @@
 MODULE MOD_DA_Data_SNOW
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
-!   Observation handling for snow-depth data assimilation.
+!   Observation handling for snow data assimilation.
 !
 ! WORKFLOW:
 !   1. Init: Group stream configurations by source and initialize the source
 !      module. Store observation search and localization parameters.
-!   2. Forward: Prepare MODIS observations and H(x), then concatenate the
+!   2. Forward: Prepare optical observations and H(x), then concatenate the
 !      observations, error standard deviations, and matching ensemble H(x).
 !   3. Prepare: Select nearby valid observations for each target patch and
 !      convert error standard deviations to localized variances for LETKF.
-!   4. Save: Copy MR model-space H(x) into the shared diagnostic arrays.
+!   4. Save: Copy optical model-space H(x) into the shared diagnostic arrays.
 !   5. Clear: Release current observations and H(x), retaining configurations
 !      and spatial mappings for subsequent forward calls.
 !
 ! SUPPORTED:
-!   MR / MODIS:
-!      Fractional snow cover (FSC) observations.
+!   OPT_fSCA:
+!      Fractional snow-covered area (fSCA) retrieved from 
+!      optical satellite observations.
 !
 ! HISTORY:
 !   Zhuo Wang, 11/2026: DA v1.0
@@ -29,7 +30,7 @@ MODULE MOD_DA_Data_SNOW
    USE MOD_Pixelset
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_MR
+   USE MOD_DA_Data_OPT
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -39,13 +40,13 @@ MODULE MOD_DA_Data_SNOW
    type :: SNOW_type
 
       type(SNOW_config_type), allocatable  :: cfgs(:)                         ! Configuration for each observation stream
-      logical                              :: use_mr = .false.                ! Include MODIS observations
+      logical                              :: use_opt = .false.               ! Include optical observations
 
       real(r8)                             :: dres                            ! Observation search radius in latitude and longitude [deg]
       real(r8)                             :: locr                            ! Gaussian localization length scale [km]
       real(r8)                             :: infl                            ! Background error covariance inflation factor
 
-      type(MR_set_type)                    :: mr                              ! MODIS observations and ensemble H(x)
+      type(OPT_set_type)                   :: opt                             ! Optical observations and ensemble H(x)
 
       integer                              :: nobs = 0                        ! Total number of observations across enabled sources
       real(r8), allocatable                :: lat(:)                          ! Observation latitudes [deg]
@@ -58,7 +59,7 @@ MODULE MOD_DA_Data_SNOW
 
       procedure                            :: init       => SNOW_type_init    ! Configure enabled sources and assimilation parameters
       procedure                            :: forward    => SNOW_type_forward ! Compute model- and observation-space H(x)
-      procedure                            :: save       => SNOW_type_save    ! Copy MR patch H(x) into forecast or analysis diagnostics
+      procedure                            :: save       => SNOW_type_save    ! Save forecast or analysis H(x) for optical streams
       procedure                            :: clear      => SNOW_type_clear   ! Clear current observations and H(x)
       procedure                            :: concat     => SNOW_type_concat  ! Combine observations and matching ensemble H(x)
       procedure                            :: prepare    => SNOW_type_prepare ! Prepare the local observation package for LETKF
@@ -85,13 +86,13 @@ CONTAINS
       class(SNOW_type),      intent(inout) :: this
       type(SNOW_config_type), intent(in)   :: configs(:)
 
-      integer                              :: i, imr, nmr
-      type(MR_config_type), allocatable    :: mr_configs(:)
+      integer                              :: i, iopt, nopt
+      type(OPT_config_type), allocatable   :: opt_configs(:)
 !-----------------------------------------------------------------------------
       CALL this%clear()
       IF (allocated(this%cfgs)) deallocate(this%cfgs)
 
-      this%use_mr = .false.
+      this%use_opt = .false.
       this%dres = DEF_DA_ASSIM_SNOW_DRES
       this%locr = DEF_DA_ASSIM_SNOW_LOCR
       this%infl = DEF_DA_ASSIM_SNOW_INFL
@@ -99,22 +100,22 @@ CONTAINS
       allocate(this%cfgs(size(configs)))
       this%cfgs = configs
 
-      ! Initialize moderate-resolution satellite observation streams.
-      nmr = count(configs%source_name == 'MR')
-      IF (nmr > 0) THEN
-         this%use_mr = .true.
-         allocate(mr_configs(nmr))
-         imr = 0
+      ! Initialize optical satellite observation streams.
+      nopt = count(configs%source_name == 'OPT')
+      IF (nopt > 0) THEN
+         this%use_opt = .true.
+         allocate(opt_configs(nopt))
+         iopt = 0
          DO i = 1, size(configs)
-            IF (configs(i)%source_name /= 'MR') CYCLE
-            imr = imr + 1
-            mr_configs(imr)%source_name = configs(i)%source_name
-            mr_configs(imr)%sensor_name = configs(i)%sensor_name
-            mr_configs(imr)%var_name    = configs(i)%var_name
-            mr_configs(imr)%istream     = configs(i)%istream
+            IF (configs(i)%source_name /= 'OPT') CYCLE
+            iopt = iopt + 1
+            opt_configs(iopt)%source_name = configs(i)%source_name
+            opt_configs(iopt)%sensor_name = configs(i)%sensor_name
+            opt_configs(iopt)%var_name    = configs(i)%var_name
+            opt_configs(iopt)%istream     = configs(i)%istream
          ENDDO
-         CALL this%mr%init(mr_configs)
-         deallocate(mr_configs)
+         CALL this%opt%init(opt_configs)
+         deallocate(opt_configs)
       ENDIF
 
    END SUBROUTINE SNOW_type_init
@@ -132,7 +133,7 @@ CONTAINS
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
-      CALL this%mr%clear()
+      CALL this%opt%clear()
 
    END SUBROUTINE SNOW_type_clear
 
@@ -153,7 +154,7 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
       ! Count observations from all enabled sources.
-      IF (this%use_mr) this%nobs = this%nobs + this%mr%nobs
+      IF (this%use_opt) this%nobs = this%nobs + this%opt%nobs
       IF (this%nobs == 0) RETURN
 
       allocate(this%lat   (this%nobs))
@@ -164,14 +165,14 @@ CONTAINS
 
       ! Concatenate observations from all enabled sources.
       offset = 0
-      IF (this%use_mr) THEN
-         n = this%mr%nobs
+      IF (this%use_opt) THEN
+         n = this%opt%nobs
          IF (n > 0) THEN
-            this%lat   (offset+1:offset+n)   = this%mr%lat
-            this%lon   (offset+1:offset+n)   = this%mr%lon
-            this%y     (offset+1:offset+n)   = this%mr%y
-            this%hx_obs(offset+1:offset+n,:) = this%mr%hx_obs
-            this%sigma (offset+1:offset+n)   = this%mr%sigma
+            this%lat   (offset+1:offset+n)   = this%opt%lat
+            this%lon   (offset+1:offset+n)   = this%opt%lon
+            this%y     (offset+1:offset+n)   = this%opt%y
+            this%hx_obs(offset+1:offset+n,:) = this%opt%hx_obs
+            this%sigma (offset+1:offset+n)   = this%opt%sigma
             offset = offset + n
          ENDIF
       ENDIF
@@ -186,7 +187,7 @@ CONTAINS
       integer,          intent(in)         :: idate(3)
       real(r8),         intent(in)         :: deltim
 !-----------------------------------------------------------------------------
-      IF (this%use_mr) CALL this%mr%forward(idate, deltim)
+      IF (this%use_opt) CALL this%opt%forward(idate, deltim)
       CALL this%concat()
 
    END SUBROUTINE SNOW_type_forward
@@ -198,7 +199,7 @@ CONTAINS
       class(SNOW_type), intent(in)         :: this
       logical,        intent(in)           :: is_analysis
 
-      integer                              :: istream, is, imr, np, iens
+      integer                              :: istream, is, iopt, np, iens
       logical                              :: valid_hx
 !-----------------------------------------------------------------------------
       IF (.not. p_is_worker .or. numpatch == 0) RETURN
@@ -215,32 +216,32 @@ CONTAINS
          ENDIF
       ENDDO
 
-      imr = 0
+      iopt = 0
       DO istream = 1, size(this%cfgs)
-         IF (trim(this%cfgs(istream)%source_name) == 'MR') THEN
-            imr = imr + 1
+         IF (trim(this%cfgs(istream)%source_name) == 'OPT') THEN
+            iopt = iopt + 1
             is = this%cfgs(istream)%istream
-            IF (this%mr%sensors(imr)%y%nobs == 0) CYCLE
+            IF (this%opt%sensors(iopt)%y%nobs == 0) CYCLE
 
             IF (is_analysis) THEN
                DO np = 1, numpatch
-                  valid_hx = all(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
+                  valid_hx = all(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
                   DO iens = 1, DEF_DA_ENS_NUM
-                     hx_a_ens(is,iens,np) = this%mr%sensors(imr)%hx_model(iens,np)
+                     hx_a_ens(is,iens,np) = this%opt%sensors(iopt)%hx_model(iens,np)
                   ENDDO
                   IF (valid_hx) hx_a(is,np) = &
-                     sum(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
+                     sum(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
                ENDDO
             ELSE
                DO np = 1, numpatch
-                  hx_ol(is,np) = this%mr%sensors(imr)%hx_model(0,np)
+                  hx_ol(is,np) = this%opt%sensors(iopt)%hx_model(0,np)
                   IF (.not. DEF_DA) CYCLE
-                  valid_hx = all(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
+                  valid_hx = all(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
                   DO iens = 1, DEF_DA_ENS_NUM
-                     hx_f_ens(is,iens,np) = this%mr%sensors(imr)%hx_model(iens,np)
+                     hx_f_ens(is,iens,np) = this%opt%sensors(iopt)%hx_model(iens,np)
                   ENDDO
                   IF (valid_hx) hx_f(is,np) = &
-                     sum(this%mr%sensors(imr)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
+                     sum(this%opt%sensors(iopt)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
                ENDDO
             ENDIF
 
