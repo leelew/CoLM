@@ -613,7 +613,7 @@ MODULE MOD_Namelist
 !    Mainly used by passive-microwave brightness temperature operators.
 !
 ! DEF_DA_OBS_RES(:)
-!    Target aggregation grid interval in degrees for each PM/MR stream.
+!    Target aggregation grid interval in degrees for each PM/OPT stream.
 !    The same interval is used for longitude and latitude.
 !
 ! DEF_DA_ENS_NUM
@@ -1664,6 +1664,7 @@ CONTAINS
             DEF_DA_ENS_NUM = 0
             DEF_DA_ENS_SM  = .false.
             DEF_DA_ENS_SOILPARAM = .false.
+            DEF_DA_ENS_SNOW = .false.
          ENDIF
 
          ! Validate stream ordering and supported source/variable/target combinations.
@@ -2359,6 +2360,7 @@ ENDIF
       CALL mpi_bcast (DEF_DA_OBS_RES                         ,10  ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ENS_NUM                         ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ENS_SM                          ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ENS_SNOW                        ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ENS_SOILPARAM                   ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_OPERATOR_EM_DIEL                ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_OPERATOR_EM_ROUGH               ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)

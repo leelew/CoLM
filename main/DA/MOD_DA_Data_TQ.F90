@@ -18,13 +18,9 @@ MODULE MOD_DA_Data_TQ
 !      source configurations for subsequent forward calls.
 !
 ! SUPPORTED:
-!   INSITU:
+!   INSITU_T2M & RH2M:
 !      Station observations of 2 m temperature (2MT) and relative humidity
 !      (2MRH), such as SYNOP records.
-!
-! NOTES:
-!   Separate TQ_type instances serve temperature and humidity analysis
-!   targets. MOD_DA_Assim_TQ controls their analysis order and state updates.
 !
 ! HISTORY:
 !   Lu Li, 11/2026: DA v1.0

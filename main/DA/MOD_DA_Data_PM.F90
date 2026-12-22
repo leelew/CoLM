@@ -31,11 +31,6 @@ MODULE MOD_DA_Data_PM
 !      Retrieved soil moisture. H(x) is the mean liquid volumetric soil
 !      moisture in the upper 5 cm.
 !
-! NOTES:
-!   Forward-only runs compute model-space H(x) for diagnostic output.
-!   Assimilation runs additionally prepare observation-space ensemble H(x).
-!   Both modes use the configured observation files.
-!
 ! HISTORY:
 !   Lu Li, 05/2026: First implementation
 !   Lu Li, Zhilong Fan, 11/2026: DA v1.0

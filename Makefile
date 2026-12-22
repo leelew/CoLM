@@ -310,7 +310,7 @@ OBJS_MAIN = \
 				MOD_DA_Data_SiteType.o                    \
 				MOD_DA_Data_PseudoType.o                  \
 				MOD_DA_Data_PM.o                          \
-				MOD_DA_Data_MR.o                          \
+				MOD_DA_Data_OPT.o                         \
 				MOD_DA_Data_INSITU.o                      \
 				MOD_DA_Data_ST.o                          \
 				MOD_DA_Data_TQ.o                          \
@@ -348,6 +348,7 @@ OBJS_MAIN = \
 				MOD_NetSolar_Hyper.o                      \
 				MOD_WetBulb.o                             \
 				MOD_RainSnowTemp.o                        \
+				MOD_DA_Assim_SNOW.o                       \
 				MOD_SoilSurfaceResistance.o               \
 				MOD_NewSnow.o                             \
 				MOD_CaMa_Vars.o                           \
