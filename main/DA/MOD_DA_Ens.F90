@@ -740,6 +740,11 @@ CONTAINS
 !
 !   Otherwise, restore the open-loop trajectory for diagnostic.
 !-----------------------------------------------------------------------------
+      integer  :: np, j, k, snl, lb, ib, ir
+      real(r8) :: snow_liq, zi_snow
+      logical  :: active(DEF_DA_ENS_NUM)
+
+
       IF (numpatch > 0) THEN
          CALL load_member(0)
 
@@ -762,19 +767,28 @@ CONTAINS
             scv          = sum(scv_ens(1:DEF_DA_ENS_NUM,:), dim=1)            / DEF_DA_ENS_NUM
             snowdp       = sum(snowdp_ens(1:DEF_DA_ENS_NUM,:), dim=1)         / DEF_DA_ENS_NUM
             fveg         = sum(fveg_ens(1:DEF_DA_ENS_NUM,:), dim=1)           / DEF_DA_ENS_NUM
+            fsno         = sum(fsno_ens(1:DEF_DA_ENS_NUM,:), dim=1)           / DEF_DA_ENS_NUM
             sigf         = sum(sigf_ens(1:DEF_DA_ENS_NUM,:), dim=1)           / DEF_DA_ENS_NUM
             green        = sum(green_ens(1:DEF_DA_ENS_NUM,:), dim=1)          / DEF_DA_ENS_NUM
             tlai         = sum(tlai_ens(1:DEF_DA_ENS_NUM,:), dim=1)           / DEF_DA_ENS_NUM
             lai          = sum(lai_ens(1:DEF_DA_ENS_NUM,:), dim=1)            / DEF_DA_ENS_NUM
             tsai         = sum(tsai_ens(1:DEF_DA_ENS_NUM,:), dim=1)           / DEF_DA_ENS_NUM
             sai          = sum(sai_ens(1:DEF_DA_ENS_NUM,:), dim=1)            / DEF_DA_ENS_NUM
-            ! Keep OL radiative diagnostics to avoid the MOD_NetSolar split check abs(sabg_soil+sabg_snow-sabg)>1.e-6.
-            ! fsno         = sum(fsno_ens(1:DEF_DA_ENS_NUM,:), dim=1)           / DEF_DA_ENS_NUM
-            ! alb          = sum(alb_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)        / DEF_DA_ENS_NUM
-            ! ssun         = sum(ssun_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
-            ! ssha         = sum(ssha_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
-            ! ssoi         = sum(ssoi_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
-            ! ssno         = sum(ssno_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
+            alb          = sum(alb_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)        / DEF_DA_ENS_NUM
+            ssun         = sum(ssun_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
+            ssha         = sum(ssha_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
+            ssoi         = sum(ssoi_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
+            ssno         = sum(ssno_ens(:,:,1:DEF_DA_ENS_NUM,:), dim=3)       / DEF_DA_ENS_NUM
+            thermk       = sum(thermk_ens(1:DEF_DA_ENS_NUM,:), dim=1)         / DEF_DA_ENS_NUM
+            extkb        = sum(extkb_ens(1:DEF_DA_ENS_NUM,:), dim=1)          / DEF_DA_ENS_NUM
+            extkd        = sum(extkd_ens(1:DEF_DA_ENS_NUM,:), dim=1)          / DEF_DA_ENS_NUM
+            zwt          = sum(zwt_ens(1:DEF_DA_ENS_NUM,:), dim=1)            / DEF_DA_ENS_NUM
+            wdsrf        = sum(wdsrf_ens(1:DEF_DA_ENS_NUM,:), dim=1)          / DEF_DA_ENS_NUM
+            wa           = sum(wa_ens(1:DEF_DA_ENS_NUM,:), dim=1)             / DEF_DA_ENS_NUM
+            wetwat       = sum(wetwat_ens(1:DEF_DA_ENS_NUM,:), dim=1)         / DEF_DA_ENS_NUM
+            t_lake       = sum(t_lake_ens(:,1:DEF_DA_ENS_NUM,:), dim=2)       / DEF_DA_ENS_NUM
+            lake_icefrac = sum(lake_icefrac_ens(:,1:DEF_DA_ENS_NUM,:), dim=2) / DEF_DA_ENS_NUM
+            savedtke1    = sum(savedtke1_ens(1:DEF_DA_ENS_NUM,:), dim=1)      / DEF_DA_ENS_NUM
 
             thermk       = sum(thermk_ens(1:DEF_DA_ENS_NUM,:), dim=1)         / DEF_DA_ENS_NUM
             extkb        = sum(extkb_ens(1:DEF_DA_ENS_NUM,:), dim=1)          / DEF_DA_ENS_NUM
@@ -853,6 +867,166 @@ CONTAINS
             qcharge      = sum(qcharge_ens(1:DEF_DA_ENS_NUM,:), dim=1)        / DEF_DA_ENS_NUM
             qlayer       = sum(qlayer_ens(:,1:DEF_DA_ENS_NUM,:), dim=2)       / DEF_DA_ENS_NUM
             lake_deficit = sum(lake_deficit_ens(1:DEF_DA_ENS_NUM,:), dim=1)   / DEF_DA_ENS_NUM
+
+            ! Preserve soil and absorption in the ensemble mean snow.
+            DO ib = 1, 2
+              DO ir = 1, 2
+                 WHERE (fsno > 0.0_r8 .and. fsno < 1.0_r8)
+                    ssoi(ib,ir,:) = sum(ssoi_ens(ib,ir,1:,:) * (1.0_r8-fsno_ens(1:,:)), dim=1) &
+                                    / (DEF_DA_ENS_NUM*(1.0_r8-fsno))
+                    ssno(ib,ir,:) = sum(ssno_ens(ib,ir,1:,:) * fsno_ens(1:,:), dim=1) &
+                                    / (DEF_DA_ENS_NUM*fsno)
+                 END WHERE
+              ENDDO
+            ENDDO
+
+            ! Reconcile bulk snow storage with the ensemble-mean snow layers.
+            DO np = 1, numpatch
+              IF ((patchtype(np) /= 0 .and. patchtype(np) /= 1 .and. patchtype(np) /= 3) .or. &
+                  dz_sno(0,np) <= 0.0_r8) CYCLE
+
+              snl = 0
+              DO j = maxsnl+1, 0
+                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) snl = snl - 1
+              ENDDO
+              lb = snl + 1
+
+              ! Include unlayered snow in the bottom layer.
+              active = dz_sno_ens(0,1:,np) > 0.0_r8
+              wice_soisno(0,np) = wice_soisno(0,np) + &
+                  sum(scv_ens(1:,np), mask=.not. active)/DEF_DA_ENS_NUM
+              dz_sno(0,np) = dz_sno(0,np) + &
+                  sum(snowdp_ens(1:,np), mask=.not. active)/DEF_DA_ENS_NUM
+
+              ! Thin snow retains only ice. Transfer liquid water to the soil/ice surface.
+              IF (snowdp(np) < 0.01_r8) THEN
+                 snow_liq             = sum(wliq_soisno(lb:0,np))
+                 scv(np)              = scv(np) - snow_liq
+                 wliq_soisno(1,np)    = wliq_soisno(1,np) + snow_liq
+                 z_sno      (lb:0,np) = 0.0_r8
+                 dz_sno     (lb:0,np) = 0.0_r8
+                 t_soisno   (lb:0,np) = 0.0_r8
+                 wice_soisno(lb:0,np) = 0.0_r8
+                 wliq_soisno(lb:0,np) = 0.0_r8
+              ENDIF
+
+              ! Average temperatures over active members and rebuild layer centers.
+              snl = 0
+              DO j = maxsnl+1, 0
+                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) snl = snl - 1
+              ENDDO
+              lb = snl + 1
+              zi_snow = 0.0_r8
+              DO k = 0, lb, -1
+                IF (dz_sno(k,np) <= 0.0_r8) EXIT
+                active = dz_sno_ens(k,1:,np) > 0.0_r8
+                IF (count(active) > 0) THEN
+                  t_soisno(k,np) = sum(t_soisno_ens(k,1:,np), mask=active)/count(active)
+                ELSE
+                  t_soisno(k,np) = tfrz
+                ENDIF
+                z_sno(k,np)    = zi_snow - 0.5_r8*dz_sno(k,np)
+                zi_snow        = zi_snow - dz_sno(k,np)
+              ENDDO
+            ENDDO
+            ! ! Reconcile the ensemble-mean SWE with the mean snow-layer representation.
+            ! DO np = 1, numpatch
+            !    IF (patchtype(np) >= 99) CYCLE
+            !
+            !    layer_swe = sum(wice_soisno(maxsnl+1:0,np) + wliq_soisno(maxsnl+1:0,np))
+            !    layer_liq = sum(wliq_soisno(maxsnl+1:0,np))
+            !    layer_depth = sum(max(0.0_r8, dz_sno(maxsnl+1:0,np)))
+            !
+            !    IF ((p_iam_glb == 179 .and. np == 2) .or. &
+            !        (p_iam_glb == 178 .and. np == 118) .or. &
+            !        (p_iam_glb == 181 .and. np == 118) .or. &
+            !        (p_iam_glb == 177 .and. np == 814) .or. &
+            !        (p_iam_glb == 180 .and. np == 712)) THEN
+            !       write(6,*) 'DEBUG DA snow projection before: rank, ipatch, scv, layer SWE, snowdp = ', &
+            !            p_iam_glb, np, scv(np), layer_swe, snowdp(np)
+            !    ENDIF
+            !
+            !    IF (scv(np) <= 1.0e-12_r8) THEN
+            !       ! all snow has gone
+            !       scv(np) = 0.0_r8
+            !       snowdp(np) = 0.0_r8
+            !       wliq_soisno(maxsnl+1:0,np) = 0.0_r8
+            !       wice_soisno(maxsnl+1:0,np) = 0.0_r8
+            !       dz_sno(maxsnl+1:0,np) = 0.0_r8
+            !       z_sno(maxsnl+1:0,np) = 0.0_r8
+            !       t_soisno(maxsnl+1:0,np) = 0.0_r8
+            !
+            !    ELSEIF (snowdp(np) < 0.01_r8) THEN
+            !       ! the liquid water assumed ponding on soil/ice surface
+            !       wliq_soisno(1,np) = wliq_soisno(1,np) + layer_liq
+            !       scv(np) = scv(np) - layer_liq
+            !       wliq_soisno(maxsnl+1:0,np) = 0.0_r8
+            !       wice_soisno(maxsnl+1:0,np) = 0.0_r8
+            !       dz_sno(maxsnl+1:0,np) = 0.0_r8
+            !       z_sno(maxsnl+1:0,np) = 0.0_r8
+            !       t_soisno(maxsnl+1:0,np) = 0.0_r8
+            !       IF (scv(np) <= 1.0e-12_r8) snowdp(np) = 0.0_r8
+            !
+            !    ELSE
+            !       IF (layer_swe > 1.0e-12_r8) THEN
+            !          IF (layer_swe < scv(np)) THEN
+            !             ! Add bulk SWE to the uppermost active snow layer.
+            !             snl_mean = 0
+            !             DO j = maxsnl+1, 0
+            !                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) &
+            !                   snl_mean = snl_mean - 1
+            !             ENDDO
+            !             lb = snl_mean + 1
+            !             wice_soisno(lb,np) = wice_soisno(lb,np) + scv(np) - layer_swe
+            !          ENDIF
+            !       ELSE
+            !          ! Mean snow is deep enough for a layer, but no member supplied one.
+            !          wice_soisno(0,np) = scv(np)
+            !          wliq_soisno(0,np) = 0.0_r8
+            !          dz_sno(0,np) = snowdp(np)
+            !          t_soisno(0,np) = min(tfrz, forc_t(np))
+            !          layer_depth = dz_sno(0,np)
+            !       ENDIF
+            !
+            !       IF (layer_depth > 1.0e-12_r8) THEN
+            !          snl_mean = 0
+            !          DO j = maxsnl+1, 0
+            !             IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) &
+            !                snl_mean = snl_mean - 1
+            !          ENDDO
+            !          lb = snl_mean + 1
+            !          IF (snowdp(np) > layer_depth) THEN
+            !             dz_sno(lb,np) = dz_sno(lb,np) + snowdp(np) - layer_depth
+            !          ELSEIF (snowdp(np) < layer_depth) THEN
+            !             scale = snowdp(np) / layer_depth
+            !             dz_sno(maxsnl+1:0,np) = dz_sno(maxsnl+1:0,np) * scale
+            !          ENDIF
+            !       ELSE
+            !          dz_sno(0,np) = snowdp(np)
+            !       ENDIF
+            !
+            !       depth_accum = 0.0_r8
+            !       DO j = 0, maxsnl+1, -1
+            !          IF (dz_sno(j,np) > 0.0_r8) THEN
+            !             z_sno(j,np) = -(depth_accum + 0.5_r8*dz_sno(j,np))
+            !             depth_accum = depth_accum + dz_sno(j,np)
+            !          ELSE
+            !             z_sno(j,np) = 0.0_r8
+            !          ENDIF
+            !       ENDDO
+            !    ENDIF
+            !
+            !    IF ((p_iam_glb == 179 .and. np == 2) .or. &
+            !        (p_iam_glb == 178 .and. np == 118) .or. &
+            !        (p_iam_glb == 181 .and. np == 118) .or. &
+            !        (p_iam_glb == 177 .and. np == 814) .or. &
+            !        (p_iam_glb == 180 .and. np == 712)) THEN
+            !       write(6,*) 'DEBUG DA snow projection after: rank, ipatch, scv, layer SWE, snowdp = ', &
+            !            p_iam_glb, np, scv(np), &
+            !            sum(wice_soisno(maxsnl+1:0,np)+wliq_soisno(maxsnl+1:0,np)), snowdp(np)
+            !    ENDIF
+            ! ENDDO
+
          ENDIF
       ENDIF
 
