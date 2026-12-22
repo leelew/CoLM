@@ -25,7 +25,7 @@ MODULE MOD_DA_Data_SM
 !      Passive microwave retrieved soil moisture products (SM).
 !   ANATQ:
 !      Patch-based pseudo-observations derived from 2 m temperature and
-!      relative humidity analyses (2MT / 2MRH).
+!      relative humidity analyses (T2M / RH2M).
 !
 ! HISTORY:
 !   Lu Li, 05/2026: First implementation
