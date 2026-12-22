@@ -56,7 +56,7 @@ MODULE MOD_DA_Main
    USE MOD_DA_Assim_DISC
 #endif
    USE MOD_DA_Ens
-   USE MOD_DA_Assim_TQ
+   USE MOD_DA_Assim_SCREEN
    USE MOD_DA_Assim_SM
    USE MOD_DA_Assim_ST
    USE MOD_DA_Assim_SNOW
@@ -64,8 +64,7 @@ MODULE MOD_DA_Main
    IMPLICIT NONE
    SAVE
 
-   logical :: use_assim_2mt  = .false.
-   logical :: use_assim_2mq  = .false.
+   logical :: use_assim_screen = .false.
    logical :: use_assim_disc = .false.
    logical :: use_assim_sm   = .false.
    logical :: use_assim_st   = .false.
@@ -80,8 +79,7 @@ CONTAINS
    SUBROUTINE init_DA()
 
 !-----------------------------------------------------------------------------
-      use_assim_2mt  = any(DEF_DA_OBS_TARGET == '2MT')
-      use_assim_2mq  = any(DEF_DA_OBS_TARGET == '2MQ')
+      use_assim_screen = any(DEF_DA_OBS_TARGET == 'T2M') .or. any(DEF_DA_OBS_TARGET == 'Q2M')
 #ifdef GridRiverLakeFlow
       use_assim_disc = DEF_DA
 #endif
@@ -89,7 +87,7 @@ CONTAINS
       use_assim_st   = any(DEF_DA_OBS_TARGET == 'ST' )
       use_assim_snow = any(DEF_DA_OBS_TARGET == 'SNOW')
 
-      IF (use_assim_2mt .or. use_assim_2mq) CALL init_DA_TQ()
+      IF (use_assim_screen) CALL init_DA_SCREEN()
       IF (use_assim_sm) CALL init_DA_SM()
       IF (use_assim_st) CALL init_DA_ST()
       IF (use_assim_snow) CALL init_DA_SNOW()
@@ -128,7 +126,7 @@ CONTAINS
 
       ! Prepare H(x) diagnostics and apply enabled analyses.
       IF (.not. is_spinup) THEN
-         IF (use_assim_2mt .or. use_assim_2mq) CALL run_DA_TQ(idate, deltim)
+         IF (use_assim_screen) CALL run_DA_SCREEN(idate, deltim)
          IF (use_assim_sm) CALL run_DA_SM(idate, deltim)
          IF (use_assim_st) CALL run_DA_ST(idate, deltim)
          IF (use_assim_snow) CALL run_DA_SNOW(idate, deltim)
@@ -151,13 +149,12 @@ CONTAINS
    SUBROUTINE end_DA()
 
 !-----------------------------------------------------------------------------
-      IF (use_assim_2mt .or. use_assim_2mq) CALL end_DA_TQ()
+      IF (use_assim_screen) CALL end_DA_SCREEN()
       IF (use_assim_sm) CALL end_DA_SM()
       IF (use_assim_st) CALL end_DA_ST()
       IF (use_assim_snow) CALL end_DA_SNOW()
 
-      use_assim_2mt  = .false.
-      use_assim_2mq  = .false.
+      use_assim_screen = .false.
       use_assim_sm   = .false.
       use_assim_st   = .false.
       use_assim_snow = .false.

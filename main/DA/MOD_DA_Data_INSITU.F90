@@ -24,13 +24,12 @@ MODULE MOD_DA_Data_INSITU
 !      the stream configuration.
 !
 ! SUPPORTED:
-!   2MT:
-!      2 m air temperature [K]. H(x) is the model 2 m air temperature.
-!   2MRH:
-!      2 m relative humidity [0-1]. H(x) is derived from model specific
-!      humidity, temperature, and surface pressure.
+!   T2M:
+!      2 m air temperature [K].
+!   RH2M:
+!      2 m relative humidity [0-1].
 !   SD:
-!      Station snow depth [m]. H(x) is the snow depth of the mapped patch.
+!      snow depth [m]
 !
 ! HISTORY:
 !   Lu Li, 05/2026: Initial implementation
@@ -40,7 +39,6 @@ MODULE MOD_DA_Data_INSITU
    USE MOD_LandPatch
    USE MOD_Namelist
    USE MOD_Vars_Global
-   USE MOD_Vars_TimeInvariants, only: patchtype
    USE MOD_Vars_1DForcing
    USE MOD_SPMD_Task
    USE MOD_DA_Data_SiteType
@@ -130,9 +128,8 @@ CONTAINS
       integer                                  :: iobs                              ! Observation index
       integer                                  :: np                                ! Local patch index
       integer                                  :: iens                              ! Ensemble member index
-      real(r8)                                 :: tc                                ! 2 m air temperature [degrees Celsius]
-      real(r8)                                 :: es                                ! Saturation vapor pressure [hPa]
-      real(r8)                                 :: e                                 ! Water vapor pressure [hPa]
+      real(r8)                                 :: tc                                ! Air temperature [deg C]
+      real(r8)                                 :: e, es                             ! Vapor and saturation vapor pressures [hPa]
       integer, allocatable                     :: owner(:)                          ! Number of workers contributing to each observation
 !-----------------------------------------------------------------------------
       CALL this%clear()
@@ -151,42 +148,30 @@ CONTAINS
 !-----------------------------------------------------------------------------
 ! 2 m air temperature observations [K].
 !-----------------------------------------------------------------------------
-            CASE ('2MT')
+            CASE ('T2M')
                this%hx_model = tref_ens
 
 !-----------------------------------------------------------------------------
 ! 2 m relative humidity observations [0-1].
 !-----------------------------------------------------------------------------
-            CASE ('2MRH')
-               ! Convert specific humidity to relative humidity [0-1].
+            CASE ('RH2M')
                DO np = 1, numpatch
+                  IF (forc_psrf(np) == spval .or. forc_psrf(np) <= 0.0_r8) CYCLE
                   DO iens = 0, DEF_DA_ENS_NUM
-                     rhref_ens(iens,np) = spval
-
-                     IF (tref_ens(iens,np) == spval .or.                                   &
-                        qref_ens(iens,np) == spval .or.                                    &
-                        forc_psrf(np)    == spval .or.                                     &
-                        forc_psrf(np)    <= 0.0_r8) CYCLE
-
+                     IF (tref_ens(iens,np) == spval .or. qref_ens(iens,np) == spval) CYCLE
                      tc = tref_ens(iens,np) - 273.15_r8
-                     es = 6.112_r8 * exp((17.67_r8*tc)/(tc + 243.5_r8))
-                     e  = (qref_ens(iens,np)*forc_psrf(np)/100.0_r8) /                     &
-                        (0.378_r8*qref_ens(iens,np) + 0.622_r8)
-                     IF (es > 0.0_r8) THEN
-                        rhref_ens(iens,np) = max(min(1.0_r8, e/es), 0.0_r8)
-                     ENDIF
+                     es = 6.112_r8 * exp(17.67_r8*tc/(tc+243.5_r8))
+                     e = (qref_ens(iens,np)*forc_psrf(np)/100.0_r8) / (0.378_r8*qref_ens(iens,np)+0.622_r8)
+                     this%hx_model(iens,np) = max(0.0_r8, min(1.0_r8, e/es))
                   ENDDO
                ENDDO
-               this%hx_model = rhref_ens
+               rhref_ens = this%hx_model
 
 !-----------------------------------------------------------------------------
-! Snow depth [m].
+! snow depth [m].
 !-----------------------------------------------------------------------------
             CASE ('SD')
-               DO np = 1, numpatch
-                  IF (patchtype(np) >= 2) CYCLE
-                  this%hx_model(:,np) = snowdp_ens(:,np)
-               ENDDO
+               this%hx_model = snowdp_ens
 
             END SELECT
          ENDIF
@@ -295,24 +280,6 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_forward(this, idate, deltim)
-
-!-----------------------------------------------------------------------------
-      class(INSITU_set_type), intent(inout)    :: this
-      integer, intent(in)                      :: idate(3)
-      real(r8), intent(in)                     :: deltim
-
-      integer                                  :: is
-!-----------------------------------------------------------------------------
-      DO is = 1, this%nsensor
-         CALL this%sensors(is)%forward(idate, deltim)
-      ENDDO
-      IF (DEF_DA) CALL this%concat()
-
-   END SUBROUTINE INSITU_set_forward
-
-!-----------------------------------------------------------------------------
-
    SUBROUTINE INSITU_set_concat(this)
 
 !-----------------------------------------------------------------------------
@@ -360,6 +327,27 @@ CONTAINS
       ENDDO
 
    END SUBROUTINE INSITU_set_concat
+
+!-----------------------------------------------------------------------------
+
+   SUBROUTINE INSITU_set_forward(this, idate, deltim)
+
+!-----------------------------------------------------------------------------
+      class(INSITU_set_type), intent(inout)    :: this
+      integer, intent(in)                      :: idate(3)
+      real(r8), intent(in)                     :: deltim
+
+      integer                                  :: is
+!-----------------------------------------------------------------------------
+      IF (.not. allocated(this%sensors)) RETURN
+
+      DO is = 1, this%nsensor
+         CALL this%sensors(is)%forward(idate, deltim)
+      ENDDO
+
+      IF (DEF_DA) CALL this%concat()
+
+   END SUBROUTINE INSITU_set_forward
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Data_INSITU
