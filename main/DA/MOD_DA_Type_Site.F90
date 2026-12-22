@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_SiteType
+MODULE MOD_DA_Type_Site
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Site observation derived type for data assimilation.
@@ -78,10 +78,10 @@ MODULE MOD_DA_Data_SiteType
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init   => site_obs_init   ! Store observation stream configuration
-      procedure, PUBLIC                   :: read   => site_obs_read   ! Read and map current observations
-      procedure, PRIVATE                  :: map    => site_obs_map    ! Locate observations on local patches
-      procedure, PUBLIC                   :: clear  => site_obs_clear  ! Clear current observations and mapping
+      procedure, PUBLIC                   :: init   => Type_Site_init   ! Store observation stream configuration
+      procedure, PUBLIC                   :: read   => Type_Site_read   ! Read and map current observations
+      procedure, PRIVATE                  :: map    => Type_Site_map    ! Locate observations on local patches
+      procedure, PUBLIC                   :: clear  => Type_Site_clear  ! Clear current observations and mapping
 
    END type site_obs_type
 
@@ -91,7 +91,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE site_obs_init(this, source_name, sensor_name, var_name)
+   SUBROUTINE Type_Site_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
       class(site_obs_type), intent(inout) :: this                      ! Site observation collection
@@ -104,11 +104,11 @@ CONTAINS
       this%sensor_name = sensor_name
       this%var_name = var_name
 
-   END SUBROUTINE site_obs_init
+   END SUBROUTINE Type_Site_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE site_obs_clear(this)
+   SUBROUTINE Type_Site_clear(this)
 
 !-----------------------------------------------------------------------------
       class(site_obs_type), intent(inout) :: this
@@ -121,11 +121,11 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
       this%nobs = 0
 
-   END SUBROUTINE site_obs_clear
+   END SUBROUTINE Type_Site_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE site_obs_read(this, idate, deltim)
+   SUBROUTINE Type_Site_read(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(site_obs_type), intent(inout) :: this
@@ -216,11 +216,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE site_obs_read
+   END SUBROUTINE Type_Site_read
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE site_obs_map(this)
+   SUBROUTINE Type_Site_map(this)
 
 !-----------------------------------------------------------------------------
       class(site_obs_type), intent(inout) :: this                      ! Current observation vectors and local mapping
@@ -289,8 +289,8 @@ CONTAINS
 
       deallocate(pixel_ilat, pixel_ilon)
 
-   END SUBROUTINE site_obs_map
+   END SUBROUTINE Type_Site_map
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_SiteType
+END MODULE MOD_DA_Type_Site
 #endif

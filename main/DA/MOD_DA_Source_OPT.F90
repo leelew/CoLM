@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_OPT
+MODULE MOD_DA_Source_OPT
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Optical remote sensing observation handling for data assimilation.
@@ -38,7 +38,7 @@ MODULE MOD_DA_Data_OPT
    USE MOD_Pixelset
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_GridType
+   USE MOD_DA_Type_Grid
    USE MOD_Block
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
@@ -54,9 +54,9 @@ MODULE MOD_DA_Data_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => OPT_init        ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => OPT_forward     ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                   :: clear      => OPT_clear       ! Clear observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => Source_OPT_init        ! Initialize the observation reader and grid mapping
+      procedure, PUBLIC                   :: forward    => Source_OPT_forward     ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                   :: clear      => Source_OPT_clear       ! Clear observations and H(x), retaining the mapping
 
    END type OPT_type
 
@@ -87,10 +87,10 @@ MODULE MOD_DA_Data_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => OPT_set_init    ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => OPT_set_concat  ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => OPT_set_forward ! Run all streams and combine their records
-      procedure, PUBLIC                   :: clear      => OPT_set_clear   ! Clear observations and H(x), retaining configurations
+      procedure, PUBLIC                   :: init       => Source_OPT_set_init    ! Initialize all observation streams
+      procedure, PUBLIC                   :: concat     => Source_OPT_set_concat  ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                   :: forward    => Source_OPT_set_forward ! Run all streams and combine their records
+      procedure, PUBLIC                   :: clear      => Source_OPT_set_clear   ! Clear observations and H(x), retaining configurations
 
    END type OPT_set_type
 
@@ -99,7 +99,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_init(this, source_name, sensor_name, var_name, istream)
+   SUBROUTINE Source_OPT_init(this, source_name, sensor_name, var_name, istream)
 
 !-----------------------------------------------------------------------------
       class(OPT_type),  intent(inout)     :: this
@@ -110,11 +110,11 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
 
-   END SUBROUTINE OPT_init
+   END SUBROUTINE Source_OPT_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_forward(this, idate, deltim)
+   SUBROUTINE Source_OPT_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(OPT_type), intent(inout)      :: this
@@ -245,11 +245,11 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 #endif
 
-   END SUBROUTINE OPT_forward
+   END SUBROUTINE Source_OPT_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_clear(this)
+   SUBROUTINE Source_OPT_clear(this)
 
 !-----------------------------------------------------------------------------
       class(OPT_type), intent(inout)      :: this
@@ -258,11 +258,11 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE OPT_clear
+   END SUBROUTINE Source_OPT_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_set_init(this, configs)
+   SUBROUTINE Source_OPT_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type),  intent(inout) :: this
@@ -282,11 +282,11 @@ CONTAINS
             this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%istream)
       ENDDO
 
-   END SUBROUTINE OPT_set_init
+   END SUBROUTINE Source_OPT_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_set_clear(this)
+   SUBROUTINE Source_OPT_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type), intent(inout)  :: this
@@ -304,11 +304,11 @@ CONTAINS
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE OPT_set_clear
+   END SUBROUTINE Source_OPT_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_set_concat(this)
+   SUBROUTINE Source_OPT_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type), intent(inout)  :: this
@@ -348,11 +348,11 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE OPT_set_concat
+   END SUBROUTINE Source_OPT_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE OPT_set_forward(this, idate, deltim)
+   SUBROUTINE Source_OPT_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type), intent(inout)  :: this
@@ -366,8 +366,8 @@ CONTAINS
       ENDDO
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE OPT_set_forward
+   END SUBROUTINE Source_OPT_set_forward
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_OPT
+END MODULE MOD_DA_Source_OPT
 #endif

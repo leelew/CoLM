@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_GridType
+MODULE MOD_DA_Type_Grid
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Grid observation derived type for data assimilation.
@@ -85,10 +85,10 @@ MODULE MOD_DA_Data_GridType
 
    CONTAINS
 
-      procedure, PUBLIC                     :: init  => grid_obs_init   ! Initialize the obs type (grid info, mapping, etc.)
-      procedure, PUBLIC                     :: read  => grid_obs_read   ! Read obs data for this time step (from file)
-      procedure, PRIVATE                    :: map   => grid_obs_map    ! Locate and combine observations on the grid
-      procedure, PUBLIC                     :: clear => grid_obs_clear  ! Clear obs data for this time step (keep init info)
+      procedure, PUBLIC                     :: init  => Type_Grid_init   ! Initialize the obs type (grid info, mapping, etc.)
+      procedure, PUBLIC                     :: read  => Type_Grid_read   ! Read obs data for this time step (from file)
+      procedure, PRIVATE                    :: map   => Type_Grid_map    ! Locate and combine observations on the grid
+      procedure, PUBLIC                     :: clear => Type_Grid_clear  ! Clear obs data for this time step (keep init info)
 
    END type grid_obs_type
 
@@ -98,7 +98,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE grid_obs_init(this, source_name, sensor_name, var_name, res)
+   SUBROUTINE Type_Grid_init(this, source_name, sensor_name, var_name, res)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type),  intent(inout)  :: this
@@ -116,11 +116,11 @@ CONTAINS
       CALL this%grid%define_by_res(res, res)
       CALL this%mg2p%build_arealweighted(this%grid, landpatch)
 
-   END SUBROUTINE grid_obs_init
+   END SUBROUTINE Type_Grid_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE grid_obs_clear(this)
+   SUBROUTINE Type_Grid_clear(this)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type),   intent(inout) :: this
@@ -135,11 +135,11 @@ CONTAINS
       IF (allocated(this%jj   )) deallocate(this%jj   )
       this%nobs = 0
 
-   END SUBROUTINE grid_obs_clear
+   END SUBROUTINE Type_Grid_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE grid_obs_read(this, idate, deltim)
+   SUBROUTINE Type_Grid_read(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type), intent(inout)   :: this
@@ -236,11 +236,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE grid_obs_read
+   END SUBROUTINE Type_Grid_read
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE grid_obs_map(this)
+   SUBROUTINE Type_Grid_map(this)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type), intent(inout)   :: this
@@ -320,8 +320,8 @@ CONTAINS
       deallocate(grid_id, order, data)
 
 
-   END SUBROUTINE grid_obs_map
+   END SUBROUTINE Type_Grid_map
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_GridType
+END MODULE MOD_DA_Type_Grid
 #endif

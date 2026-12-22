@@ -1,13 +1,13 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_INSITU
+MODULE MOD_DA_Source_SITE
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   In-situ observation handling for data assimilation.
 !
-!   This module defines one site observation stream (INSITU_type) and a
-!   collection of streams (INSITU_set_type). Each stream represents one
+!   This module defines one site observation stream (SITE_type) and a
+!   collection of streams (SITE_set_type). Each stream represents one
 !   source/network/variable configuration and owns the observation reader,
 !   patch-space forward calculation, and extraction at observation locations.
 !   Station networks such as SYNOP, ISMN, and SNOTEL share this structure; the
@@ -41,14 +41,14 @@ MODULE MOD_DA_Data_INSITU
    USE MOD_Vars_Global
    USE MOD_Vars_1DForcing
    USE MOD_SPMD_Task
-   USE MOD_DA_Data_SiteType
+   USE MOD_DA_Type_Site
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
 ! In-situ observation derived type
 !-----------------------------------------------------------------------------
-   type :: INSITU_type
+   type :: SITE_type
 
       real(r8), allocatable                    :: hx_model(:,:)                     ! Model-space H(x) on local patches
       type(site_obs_type)                      :: y                                 ! Current observations and local patch mapping
@@ -56,31 +56,31 @@ MODULE MOD_DA_Data_INSITU
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => INSITU_init         ! Initialize the observation stream configuration
-      procedure, PUBLIC                        :: forward    => INSITU_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                        :: clear      => INSITU_clear        ! Clear current observations, mapping, and H(x)
+      procedure, PUBLIC                        :: init       => Source_SITE_init         ! Initialize the observation stream configuration
+      procedure, PUBLIC                        :: forward    => Source_SITE_forward      ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                        :: clear      => Source_SITE_clear        ! Clear current observations, mapping, and H(x)
 
-   END type INSITU_type
+   END type SITE_type
 
 !-----------------------------------------------------------------------------
 ! In-situ observation stream configuration
 !-----------------------------------------------------------------------------
-   type :: INSITU_config_type
+   type :: SITE_config_type
 
       character(len=16)                        :: source_name                       
       character(len=32)                        :: sensor_name                       
       character(len=16)                        :: var_name                          
 
-   END type INSITU_config_type
+   END type SITE_config_type
 
 !-----------------------------------------------------------------------------
 ! Collection of in-situ observation streams and their combined data
 !-----------------------------------------------------------------------------
-   type :: INSITU_set_type
+   type :: SITE_set_type
 
       integer                                  :: nsensor = 0                       ! Number of configured observation streams
-      type(INSITU_type), allocatable           :: sensors(:)                        ! Individual observation streams
-      type(INSITU_config_type), allocatable    :: cfgs(:)                           ! Configuration of each observation stream
+      type(SITE_type), allocatable           :: sensors(:)                        ! Individual observation streams
+      type(SITE_config_type), allocatable    :: cfgs(:)                           ! Configuration of each observation stream
 
       integer                                  :: nobs = 0                          ! Total number of observations across streams
       real(r8), allocatable                    :: lat(:)                            ! Observation latitudes
@@ -91,12 +91,12 @@ MODULE MOD_DA_Data_INSITU
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => INSITU_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                        :: concat     => INSITU_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                        :: forward    => INSITU_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                        :: clear      => INSITU_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                        :: init       => Source_SITE_set_init     ! Initialize all observation streams
+      procedure, PUBLIC                        :: concat     => Source_SITE_set_concat   ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                        :: forward    => Source_SITE_set_forward  ! Run forward calculations for all streams and combine their records
+      procedure, PUBLIC                        :: clear      => Source_SITE_set_clear    ! Clear current observations and H(x), retaining stream configurations
 
-   END type INSITU_set_type
+   END type SITE_set_type
 
 !-----------------------------------------------------------------------------
 
@@ -104,24 +104,24 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_init(this, source_name, sensor_name, var_name)
+   SUBROUTINE Source_SITE_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_type), intent(inout)        :: this
+      class(SITE_type), intent(inout)        :: this
       character(len=*), intent(in)             :: source_name
       character(len=*), intent(in)             :: sensor_name
       character(len=*), intent(in)             :: var_name
 
       CALL this%y%init(source_name, sensor_name, var_name)
 
-   END SUBROUTINE INSITU_init
+   END SUBROUTINE Source_SITE_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_forward(this, idate, deltim)
+   SUBROUTINE Source_SITE_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_type), intent(inout)        :: this
+      class(SITE_type), intent(inout)        :: this
       integer, intent(in)                      :: idate(3)
       real(r8), intent(in)                     :: deltim
 
@@ -209,28 +209,28 @@ CONTAINS
 
       deallocate(owner)
 
-   END SUBROUTINE INSITU_forward
+   END SUBROUTINE Source_SITE_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_clear(this)
+   SUBROUTINE Source_SITE_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_type), intent(inout)        :: this
+      class(SITE_type), intent(inout)        :: this
 !-----------------------------------------------------------------------------
       CALL this%y%clear()
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE INSITU_clear
+   END SUBROUTINE Source_SITE_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_init(this, configs)
+   SUBROUTINE Source_SITE_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_set_type),    intent(inout) :: this
-      type(INSITU_config_type),  intent(in)    :: configs(:)
+      class(SITE_set_type),    intent(inout) :: this
+      type(SITE_config_type),  intent(in)    :: configs(:)
 
       integer                                  :: i
 !-----------------------------------------------------------------------------
@@ -252,14 +252,14 @@ CONTAINS
             configs(i)%sensor_name, configs(i)%var_name)
       ENDDO
 
-   END SUBROUTINE INSITU_set_init
+   END SUBROUTINE Source_SITE_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_clear(this)
+   SUBROUTINE Source_SITE_set_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_set_type), intent(inout)    :: this
+      class(SITE_set_type), intent(inout)    :: this
 
       integer                                  :: i
 !-----------------------------------------------------------------------------
@@ -276,14 +276,14 @@ CONTAINS
          ENDDO
       ENDIF
 
-   END SUBROUTINE INSITU_set_clear
+   END SUBROUTINE Source_SITE_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_concat(this)
+   SUBROUTINE Source_SITE_set_concat(this)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_set_type), intent(inout)    :: this
+      class(SITE_set_type), intent(inout)    :: this
 
       integer                                  :: is, n, offset
 !-----------------------------------------------------------------------------
@@ -326,14 +326,14 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE INSITU_set_concat
+   END SUBROUTINE Source_SITE_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE INSITU_set_forward(this, idate, deltim)
+   SUBROUTINE Source_SITE_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(INSITU_set_type), intent(inout)    :: this
+      class(SITE_set_type), intent(inout)    :: this
       integer, intent(in)                      :: idate(3)
       real(r8), intent(in)                     :: deltim
 
@@ -347,8 +347,8 @@ CONTAINS
 
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE INSITU_set_forward
+   END SUBROUTINE Source_SITE_set_forward
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_INSITU
+END MODULE MOD_DA_Source_SITE
 #endif

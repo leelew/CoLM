@@ -28,7 +28,7 @@ MODULE MOD_DA_Assim_SNOW
    USE MOD_Const_Physical, ONLY: tfrz
    USE MOD_Vars_1DForcing, ONLY: forc_us, forc_vs
    USE MOD_RainSnowTemp, ONLY: NewSnowBulkDensity
-   USE MOD_DA_Data_SNOW
+   USE MOD_DA_Target_SNOW
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
    USE MOD_SnowLayersCombineDivide
@@ -199,7 +199,7 @@ CONTAINS
       IF (allocated(snow%cfgs       )) deallocate(snow%cfgs       )
       IF (allocated(snow%opt%sensors)) deallocate(snow%opt%sensors)
       IF (allocated(snow%opt%cfgs   )) deallocate(snow%opt%cfgs   )
-      snow%insitu = INSITU_set_type()
+      snow%site = SITE_set_type()
 
       snow%opt%nsensor = 0
       snow%use_opt = .false.

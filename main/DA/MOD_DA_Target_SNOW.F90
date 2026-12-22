@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_SNOW
+MODULE MOD_DA_Target_SNOW
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Observation handling for snow data assimilation.
@@ -21,7 +21,7 @@ MODULE MOD_DA_Data_SNOW
 !   OPT_fSCA:
 !      Fractional snow-covered area (fSCA) retrieved from 
 !      optical satellite observations.
-!   INSITU_SD:
+!   SITE_SD:
 !      Snow depth (SD) and its error standard deviation [m].
 !
 ! HISTORY:
@@ -32,8 +32,8 @@ MODULE MOD_DA_Data_SNOW
    USE MOD_Pixelset
    USE MOD_Vars_Global
    USE MOD_Vars_TimeInvariants
-   USE MOD_DA_Data_OPT
-   USE MOD_DA_Data_INSITU
+   USE MOD_DA_Source_OPT
+   USE MOD_DA_Source_SITE
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
@@ -49,7 +49,7 @@ MODULE MOD_DA_Data_SNOW
       real(r8)                             :: locr                            ! Gaussian localization length scale [km]
       real(r8)                             :: infl                            ! Background error covariance inflation factor
 
-      type(INSITU_set_type)                :: insitu                          ! Station snow depth and ensemble H(x)
+      type(SITE_set_type)                :: site                          ! Station snow depth and ensemble H(x)
       type(OPT_set_type)                   :: opt                             ! Optical observations and ensemble H(x)
 
       integer                              :: nobs = 0                        ! Total number of observations across enabled sources
@@ -61,12 +61,12 @@ MODULE MOD_DA_Data_SNOW
 
    CONTAINS
 
-      procedure                            :: init       => SNOW_type_init    ! Configure enabled sources and assimilation parameters
-      procedure                            :: forward    => SNOW_type_forward ! Compute model- and observation-space H(x)
-      procedure                            :: save       => SNOW_type_save    ! Save forecast or analysis H(x) for optical streams
-      procedure                            :: clear      => SNOW_type_clear   ! Clear current observations and H(x)
-      procedure                            :: concat     => SNOW_type_concat  ! Combine observations and matching ensemble H(x)
-      procedure                            :: prepare    => SNOW_type_prepare ! Prepare the local observation package for LETKF
+      procedure                            :: init       => Target_SNOW_init    ! Configure enabled sources and assimilation parameters
+      procedure                            :: forward    => Target_SNOW_forward ! Compute model- and observation-space H(x)
+      procedure                            :: save       => Target_SNOW_save    ! Save forecast or analysis H(x) for optical streams
+      procedure                            :: clear      => Target_SNOW_clear   ! Clear current observations and H(x)
+      procedure                            :: concat     => Target_SNOW_concat  ! Combine observations and matching ensemble H(x)
+      procedure                            :: prepare    => Target_SNOW_prepare ! Prepare the local observation package for LETKF
    END type SNOW_type
 
    type :: SNOW_config_type
@@ -84,14 +84,14 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SNOW_type_init(this, configs)
+   SUBROUTINE Target_SNOW_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(SNOW_type),      intent(inout)  :: this
       type(SNOW_config_type), intent(in)    :: configs(:)
 
       integer                               :: i, iopt, nopt
-      type(INSITU_config_type), allocatable :: sites(:)
+      type(SITE_config_type), allocatable :: sites(:)
       type(OPT_config_type), allocatable    :: opt_configs(:)
 !-----------------------------------------------------------------------------
       CALL this%clear()
@@ -128,14 +128,14 @@ CONTAINS
       sites%source_name = configs%source_name
       sites%sensor_name = configs%sensor_name
       sites%var_name    = configs%var_name
-      CALL this%insitu%init(pack(sites, (sites%source_name == 'SITE' .or. &
+      CALL this%site%init(pack(sites, (sites%source_name == 'SITE' .or. &
          sites%source_name == 'site') .and. sites%var_name == 'SD'))
 
-   END SUBROUTINE SNOW_type_init
+   END SUBROUTINE Target_SNOW_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SNOW_type_clear(this)
+   SUBROUTINE Target_SNOW_clear(this)
 !-----------------------------------------------------------------------------
       class(SNOW_type), intent(inout)      :: this
 !-----------------------------------------------------------------------------
@@ -147,13 +147,13 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
       CALL this%opt%clear()
-      CALL this%insitu%clear()
+      CALL this%site%clear()
 
-   END SUBROUTINE SNOW_type_clear
+   END SUBROUTINE Target_SNOW_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SNOW_type_concat(this)
+   SUBROUTINE Target_SNOW_concat(this)
 !-----------------------------------------------------------------------------
       class(SNOW_type), intent(inout)      :: this
 
@@ -169,7 +169,7 @@ CONTAINS
 
       ! Count observations from all enabled sources.
       IF (this%use_opt) this%nobs = this%nobs + this%opt%nobs
-      IF (this%insitu%nobs > 0) this%nobs = this%nobs + this%insitu%nobs
+      IF (this%site%nobs > 0) this%nobs = this%nobs + this%site%nobs
       IF (this%nobs == 0) RETURN
 
       allocate(this%lat   (this%nobs))
@@ -191,35 +191,35 @@ CONTAINS
             offset = offset + n
          ENDIF
       ENDIF
-      IF (this%insitu%nobs > 0) THEN
-         n = this%insitu%nobs
-         this%lat   (offset+1:offset+n)   = this%insitu%lat
-         this%lon   (offset+1:offset+n)   = this%insitu%lon
-         this%y     (offset+1:offset+n)   = this%insitu%y
-         this%hx_obs(offset+1:offset+n,:) = this%insitu%hx_obs
-         this%sigma (offset+1:offset+n)   = this%insitu%sigma
+      IF (this%site%nobs > 0) THEN
+         n = this%site%nobs
+         this%lat   (offset+1:offset+n)   = this%site%lat
+         this%lon   (offset+1:offset+n)   = this%site%lon
+         this%y     (offset+1:offset+n)   = this%site%y
+         this%hx_obs(offset+1:offset+n,:) = this%site%hx_obs
+         this%sigma (offset+1:offset+n)   = this%site%sigma
          offset = offset + n
       ENDIF
 
-   END SUBROUTINE SNOW_type_concat
+   END SUBROUTINE Target_SNOW_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SNOW_type_forward(this, idate, deltim)
+   SUBROUTINE Target_SNOW_forward(this, idate, deltim)
 !-----------------------------------------------------------------------------
       class(SNOW_type), intent(inout)      :: this
       integer,          intent(in)         :: idate(3)
       real(r8),         intent(in)         :: deltim
 !-----------------------------------------------------------------------------
       IF (this%use_opt) CALL this%opt%forward(idate, deltim)
-      IF (this%insitu%nsensor > 0) CALL this%insitu%forward(idate, deltim)
+      IF (this%site%nsensor > 0) CALL this%site%forward(idate, deltim)
       CALL this%concat()
 
-   END SUBROUTINE SNOW_type_forward
+   END SUBROUTINE Target_SNOW_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SNOW_type_save(this, is_analysis)
+   SUBROUTINE Target_SNOW_save(this, is_analysis)
 !-----------------------------------------------------------------------------
       class(SNOW_type), target, intent(in) :: this
       logical,                 intent(in)  :: is_analysis
@@ -255,9 +255,9 @@ CONTAINS
          CASE ('SITE', 'site')
             IF (trim(this%cfgs(istream)%var_name) /= 'SD') CYCLE
             isite = isite + 1
-            IF (this%insitu%sensors(isite)%y%nobs == 0) CYCLE
-            IF (.not. allocated(this%insitu%sensors(isite)%hx_model)) CYCLE
-            hx => this%insitu%sensors(isite)%hx_model
+            IF (this%site%sensors(isite)%y%nobs == 0) CYCLE
+            IF (.not. allocated(this%site%sensors(isite)%hx_model)) CYCLE
+            hx => this%site%sensors(isite)%hx_model
          CASE DEFAULT
             CYCLE
          END SELECT
@@ -279,11 +279,11 @@ CONTAINS
          ENDDO
       ENDDO
 
-   END SUBROUTINE SNOW_type_save
+   END SUBROUTINE Target_SNOW_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE SNOW_type_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE Target_SNOW_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 !-----------------------------------------------------------------------------
       class(SNOW_type),       intent(in)  :: this
       integer,                intent(in)  :: np
@@ -335,8 +335,8 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE SNOW_type_prepare
+   END SUBROUTINE Target_SNOW_prepare
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_SNOW
+END MODULE MOD_DA_Target_SNOW
 #endif

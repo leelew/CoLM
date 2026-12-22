@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_PM
+MODULE MOD_DA_Source_PM
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Passive-microwave observation handling for data assimilation.
@@ -47,7 +47,7 @@ MODULE MOD_DA_Data_PM
    USE MOD_NetCDFSerial
    USE MOD_SPMD_Task
    USE MOD_TimeManager
-   USE MOD_DA_Data_GridType
+   USE MOD_DA_Type_Grid
    USE MOD_DA_Operator_EM
    USE MOD_DA_Vars_TimeVars
    USE MOD_DA_Vars_TimeInVars
@@ -65,9 +65,9 @@ MODULE MOD_DA_Data_PM
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => PM_init         ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => PM_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                   :: clear      => PM_clear        ! Clear current observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => Source_PM_init         ! Initialize the observation reader and grid mapping
+      procedure, PUBLIC                   :: forward    => Source_PM_forward      ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                   :: clear      => Source_PM_clear        ! Clear current observations and H(x), retaining the mapping
 
    END type PM_type
 
@@ -99,10 +99,10 @@ MODULE MOD_DA_Data_PM
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => PM_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => PM_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => PM_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                   :: clear      => PM_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                   :: init       => Source_PM_set_init     ! Initialize all observation streams
+      procedure, PUBLIC                   :: concat     => Source_PM_set_concat   ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                   :: forward    => Source_PM_set_forward  ! Run forward calculations for all streams and combine their records
+      procedure, PUBLIC                   :: clear      => Source_PM_set_clear    ! Clear current observations and H(x), retaining stream configurations
 
    END type PM_set_type
 
@@ -112,7 +112,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_init(this, source_name, sensor_name, var_name, fghz, istream)
+   SUBROUTINE Source_PM_init(this, source_name, sensor_name, var_name, fghz, istream)
 
 !-----------------------------------------------------------------------------
       class(PM_type),      intent(inout)  :: this
@@ -125,11 +125,11 @@ CONTAINS
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
       this%fghz = fghz
 
-   END SUBROUTINE PM_init
+   END SUBROUTINE Source_PM_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_forward(this, idate, deltim)
+   SUBROUTINE Source_PM_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(PM_type),     intent(inout)   :: this
@@ -315,11 +315,11 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 #endif
 
-   END SUBROUTINE PM_forward
+   END SUBROUTINE Source_PM_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_clear(this)
+   SUBROUTINE Source_PM_clear(this)
 
 !-----------------------------------------------------------------------------
       class(PM_type), intent(inout)       :: this
@@ -328,11 +328,11 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE PM_clear
+   END SUBROUTINE Source_PM_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_init(this, configs)
+   SUBROUTINE Source_PM_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type),   intent(inout) :: this
@@ -357,11 +357,11 @@ CONTAINS
             this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%fghz, this%cfgs(i)%istream)
       ENDDO
 
-   END SUBROUTINE PM_set_init
+   END SUBROUTINE Source_PM_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_clear(this)
+   SUBROUTINE Source_PM_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type), intent(inout)   :: this
@@ -381,11 +381,11 @@ CONTAINS
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE PM_set_clear
+   END SUBROUTINE Source_PM_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_concat(this)
+   SUBROUTINE Source_PM_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type), intent(inout)   :: this
@@ -431,11 +431,11 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE PM_set_concat
+   END SUBROUTINE Source_PM_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_forward(this, idate, deltim)
+   SUBROUTINE Source_PM_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type),  intent(inout)  :: this
@@ -452,8 +452,8 @@ CONTAINS
 
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE PM_set_forward
+   END SUBROUTINE Source_PM_set_forward
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_PM
+END MODULE MOD_DA_Source_PM
 #endif

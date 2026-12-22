@@ -23,7 +23,7 @@ MODULE MOD_DA_Assim_SCREEN
    USE MOD_SPMD_Task
    USE MOD_Vars_Global
    USE MOD_Vars_1DForcing
-   USE MOD_DA_Data_SCREEN
+   USE MOD_DA_Target_SCREEN
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
@@ -55,8 +55,8 @@ CONTAINS
 
       CALL t2m%init(pack(configs, DEF_DA_OBS_TARGET == 'T2M'))
       CALL q2m%init(pack(configs, DEF_DA_OBS_TARGET == 'Q2M'))
-      use_t2m = t2m%insitu%nsensor > 0
-      use_q2m = q2m%insitu%nsensor > 0
+      use_t2m = t2m%site%nsensor > 0
+      use_q2m = q2m%site%nsensor > 0
 
       IF (DEF_DA .and. p_is_worker) THEN
          IF (use_t2m) allocate(tref_ens_f (0:DEF_DA_ENS_NUM,numpatch), tref_ens_a (0:DEF_DA_ENS_NUM,numpatch))
@@ -137,8 +137,8 @@ CONTAINS
 !-----------------------------------------------------------------------------
       IF (allocated(t2m%cfgs)) deallocate(t2m%cfgs)
       IF (allocated(q2m%cfgs)) deallocate(q2m%cfgs)
-      t2m%insitu = INSITU_set_type()
-      q2m%insitu = INSITU_set_type()
+      t2m%site = SITE_set_type()
+      q2m%site = SITE_set_type()
       IF (allocated(tref_ens_f)) deallocate(tref_ens_f, tref_ens_a)
       IF (allocated(rhref_ens_f)) deallocate(rhref_ens_f, rhref_ens_a)
 
