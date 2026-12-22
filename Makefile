@@ -336,7 +336,6 @@ OBJS_MAIN = \
 				MOD_Runoff.o                              \
 				MOD_SoilSnowHydrology.o                   \
 				MOD_SnowLayersCombineDivide.o             \
-				MOD_DA_Assim_SNOW.o                       \
 				MOD_PhaseChange.o                         \
 				MOD_Glacier.o                             \
 				MOD_Lake.o                                \
