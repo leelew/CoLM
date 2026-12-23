@@ -740,6 +740,11 @@ CONTAINS
 !
 !   Otherwise, restore the open-loop trajectory for diagnostic.
 !-----------------------------------------------------------------------------
+      integer  :: np, j, k, snl, lb, ib, ir
+      real(r8) :: snow_liq, zi_snow
+      logical  :: active(DEF_DA_ENS_NUM)
+
+
       IF (numpatch > 0) THEN
          CALL load_member(0)
 
@@ -851,6 +856,69 @@ CONTAINS
             qcharge      = sum(qcharge_ens(1:DEF_DA_ENS_NUM,:), dim=1)        / DEF_DA_ENS_NUM
             qlayer       = sum(qlayer_ens(:,1:DEF_DA_ENS_NUM,:), dim=2)       / DEF_DA_ENS_NUM
             lake_deficit = sum(lake_deficit_ens(1:DEF_DA_ENS_NUM,:), dim=1)   / DEF_DA_ENS_NUM
+
+            ! Preserve soil and absorption in the ensemble mean snow.
+            DO ib = 1, 2
+              DO ir = 1, 2
+                 WHERE (fsno > 0.0_r8 .and. fsno < 1.0_r8)
+                    ssoi(ib,ir,:) = sum(ssoi_ens(ib,ir,1:,:) * (1.0_r8-fsno_ens(1:,:)), dim=1) &
+                                    / (DEF_DA_ENS_NUM*(1.0_r8-fsno))
+                    ssno(ib,ir,:) = sum(ssno_ens(ib,ir,1:,:) * fsno_ens(1:,:), dim=1) &
+                                    / (DEF_DA_ENS_NUM*fsno)
+                 END WHERE
+              ENDDO
+            ENDDO
+
+            ! Reconcile bulk snow storage with the ensemble-mean snow layers.
+            DO np = 1, numpatch
+              IF ((patchtype(np) /= 0 .and. patchtype(np) /= 1 .and. patchtype(np) /= 3) .or. &
+                  dz_sno(0,np) <= 0.0_r8) CYCLE
+
+              snl = 0
+              DO j = maxsnl+1, 0
+                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) snl = snl - 1
+              ENDDO
+              lb = snl + 1
+
+              ! Include unlayered snow in the bottom layer.
+              active = dz_sno_ens(0,1:,np) > 0.0_r8
+              wice_soisno(0,np) = wice_soisno(0,np) + &
+                  sum(scv_ens(1:,np), mask=.not. active)/DEF_DA_ENS_NUM
+              dz_sno(0,np) = dz_sno(0,np) + &
+                  sum(snowdp_ens(1:,np), mask=.not. active)/DEF_DA_ENS_NUM
+
+              ! Thin snow retains only ice. Transfer liquid water to the soil/ice surface.
+              IF (snowdp(np) < 0.01_r8) THEN
+                 snow_liq             = sum(wliq_soisno(lb:0,np))
+                 scv(np)              = scv(np) - snow_liq
+                 wliq_soisno(1,np)    = wliq_soisno(1,np) + snow_liq
+                 z_sno      (lb:0,np) = 0.0_r8
+                 dz_sno     (lb:0,np) = 0.0_r8
+                 t_soisno   (lb:0,np) = 0.0_r8
+                 wice_soisno(lb:0,np) = 0.0_r8
+                 wliq_soisno(lb:0,np) = 0.0_r8
+              ENDIF
+
+              ! Average temperatures over active members and rebuild layer centers.
+              snl = 0
+              DO j = maxsnl+1, 0
+                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) snl = snl - 1
+              ENDDO
+              lb = snl + 1
+              zi_snow = 0.0_r8
+              DO k = 0, lb, -1
+                IF (dz_sno(k,np) <= 0.0_r8) EXIT
+                active = dz_sno_ens(k,1:,np) > 0.0_r8
+                IF (count(active) > 0) THEN
+                  t_soisno(k,np) = sum(t_soisno_ens(k,1:,np), mask=active)/count(active)
+                ELSE
+                  t_soisno(k,np) = tfrz
+                ENDIF
+                z_sno(k,np)    = zi_snow - 0.5_r8*dz_sno(k,np)
+                zi_snow        = zi_snow - dz_sno(k,np)
+              ENDDO
+            ENDDO
+
          ENDIF
       ENDIF
 
