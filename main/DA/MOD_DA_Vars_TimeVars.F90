@@ -9,7 +9,7 @@ MODULE MOD_DA_Vars_TimeVars
 !
 !   This module stores the DA ensemble copies of prognostic state variables,
 !   land-atmosphere coupling variables, history variables, and perturbed
-!   forcing variables
+!   forcing variables.
 !
 !   Ensemble copies include an unperturbed open-loop trajectory and a set of
 !   perturbed members. The open-loop trajectory is retained in memory and
@@ -460,8 +460,8 @@ CONTAINS
       character(len=256)           :: file_gridriver
       logical                      :: fexists
 !-----------------------------------------------------------------------------
-      write (cyear, '(i4.4)') lc_year
-      write (cdate, '(i4.4,"-",i3.3,"-",i5.5)') idate(1), idate(2), idate(3)
+      write(cyear, '(i4.4)') lc_year
+      write(cdate, '(i4.4,"-",i3.3,"-",i5.5)') idate(1), idate(2), idate(3)
 
       file_restart = trim(dir_restart)//'/'//trim(cdate)//'/'//trim(site)//'_restart_DA_'//trim(cdate)//'_lc'//trim(cyear)//'.nc'
 
