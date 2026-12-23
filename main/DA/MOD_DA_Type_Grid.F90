@@ -19,16 +19,18 @@ MODULE MOD_DA_Type_Grid
 !   2. Read: Read and broadcast observation vectors, then select valid records
 !      within the current time step and model domain.
 !   3. Map: Locate records on the grid, sort occupied cell indices, and
-!      average each group into one observation. Empty cells remain absent.
+!      average each group into one observation. 
 !   4. Clear: Release current vectors while retaining the grid and mapping.
 !
 ! FILE CONVENTIONS:
 !   Files are located under <DEF_DA_OBS_DIR>/<sensor>/.
 !
-!   <var_name>_YYYY_MM_DD_HH.nc contains 'latitude', 'longitude', 'time',
-!   <var_name>, 'sigma', and 'theta' vectors. Coordinates are in degrees;
-!   time is seconds since the beginning of the UTC day, and theta is radians.
-!   Grid indices ii/jj are calculated internally; no grid.nc is required.
+!   <var_name>_YYYY_MM_DD_HH.nc contains:
+!     - latitude/longitude: observation coordinates in degrees.
+!     - time: seconds since 00:00 UTC of the date encoded in the file name.
+!     - <var_name>: observed quantity.
+!     - sigma: observation-error standard deviation.
+!     - theta: satellite incidence angle in radians.
 !
 ! SUPPORTED:
 !   +--------+----------+----------------------+----------------------------+
@@ -85,10 +87,10 @@ MODULE MOD_DA_Type_Grid
 
    CONTAINS
 
-      procedure, PUBLIC                     :: init  => Type_Grid_init   ! Initialize the obs type (grid info, mapping, etc.)
-      procedure, PUBLIC                     :: read  => Type_Grid_read   ! Read obs data for this time step (from file)
-      procedure, PRIVATE                    :: map   => Type_Grid_map    ! Locate and combine observations on the grid
-      procedure, PUBLIC                     :: clear => Type_Grid_clear  ! Clear obs data for this time step (keep init info)
+      procedure, PUBLIC                     :: init  => grid_obs_init   ! Initialize the obs type (grid info, mapping, etc.)
+      procedure, PUBLIC                     :: read  => grid_obs_read   ! Read obs data for this time step (from file)
+      procedure, PRIVATE                    :: map   => grid_obs_map    ! Locate and combine observations on the grid
+      procedure, PUBLIC                     :: clear => grid_obs_clear  ! Clear obs data for this time step (keep init info)
 
    END type grid_obs_type
 
@@ -98,7 +100,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_init(this, source_name, sensor_name, var_name, res)
+   SUBROUTINE grid_obs_init(this, source_name, sensor_name, var_name, res)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type),  intent(inout)  :: this
@@ -116,11 +118,11 @@ CONTAINS
       CALL this%grid%define_by_res(res, res)
       CALL this%mg2p%build_arealweighted(this%grid, landpatch)
 
-   END SUBROUTINE Type_Grid_init
+   END SUBROUTINE grid_obs_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_clear(this)
+   SUBROUTINE grid_obs_clear(this)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type),   intent(inout) :: this
@@ -135,11 +137,11 @@ CONTAINS
       IF (allocated(this%jj   )) deallocate(this%jj   )
       this%nobs = 0
 
-   END SUBROUTINE Type_Grid_clear
+   END SUBROUTINE grid_obs_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_read(this, idate, deltim)
+   SUBROUTINE grid_obs_read(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type), intent(inout)   :: this
@@ -236,11 +238,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE Type_Grid_read
+   END SUBROUTINE grid_obs_read
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_map(this)
+   SUBROUTINE grid_obs_map(this)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type), intent(inout)   :: this
@@ -319,8 +321,7 @@ CONTAINS
 
       deallocate(grid_id, order, data)
 
-
-   END SUBROUTINE Type_Grid_map
+   END SUBROUTINE grid_obs_map
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Type_Grid
