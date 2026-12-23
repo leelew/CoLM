@@ -21,11 +21,10 @@ MODULE MOD_DA_Ens
 !       Remote Sensing of Environment, 253, 112222.
 !       https://doi.org/10.1016/j.rse.2020.112222
 !
-!   [3] Ewerdwalbesloh, Y., Montzka, C., Kusche, J., and Springer, A.
-!       (2026). GRACE TWSA data assimilation in land surface models-The
-!       role of state vector and model uncertainty representation. 
-!       Water Resources Research, 62, e2025WR042324.
-!       https://doi.org/10.1029/2025WR042324
+!   [3] Nearing, G., Yatheendradas, S., Crow, W., Zhan, X., Liu, J., and
+!       Chen, F. (2018). The efficiency of data assimilation. 
+!       Water Resources Research, 54, 6374–6392.
+!       https://doi.org/10.1029/2017WR020991
 !
 !   [4] Kumar, S. V., M. Jasinski, D. M. Mocko, M. Rodell, J. Borak, 
 !       B. Li, H. K. Beaudoing, and C. D. Peters-Lidard (2019). 
@@ -40,6 +39,12 @@ MODULE MOD_DA_Ens
 !       discharge estimates in the western European Alps. 
 !       Water Resources Research, 60, e2023WR035019. 
 !       https://doi.org/10.1029/2023WR035019
+!
+!   [6] Ewerdwalbesloh, Y., Montzka, C., Kusche, J., and Springer, A.
+!       (2026). GRACE TWSA data assimilation in land surface models-The
+!       role of state vector and model uncertainty representation. 
+!       Water Resources Research, 62, e2025WR042324.
+!       https://doi.org/10.1029/2025WR042324
 !
 ! HISTORY:
 !   Lu Li, 12/2024: Initial version
@@ -64,12 +69,13 @@ MODULE MOD_DA_Ens
 
    ! Parameters
    real(r8)                                  :: dt                                        ! Time step in hours
+   logical                                   :: initialized = .false.                     ! Flag to indicate if is initialized
 
    ! Forcing perturbations (Table 4 in [1])
    integer,  parameter                       :: nvar_forc = 4                             ! Forcing variable count (prcp, sw, lw, t)
    real(r8), parameter                       :: tau_forc = 24.0                           ! Correlation time scale in hours
    real(r8)                                  :: phi_forc                                  ! Forcing AR(1) correlation [-]
-   real(r8)                                  :: sigma_eps_forc                            ! Forcing AR(1) noise std. [-]
+   real(r8)                                  :: sigma_eps_forc                            ! Forcing AR(1) noise standard deviations [-]
    real(r8), dimension(nvar_forc)            :: sigma_forc = (/0.5, 0.3, 20.0, 1.0/)      ! Forcing perturbation standard deviations
    real(r8), dimension(nvar_forc, nvar_forc) :: C_forc = reshape([                        &
          1.0, -0.8,  0.5, 0.0,                                                            &
@@ -79,16 +85,15 @@ MODULE MOD_DA_Ens
          shape=[nvar_forc, nvar_forc])                                                    ! Forcing cross-correlation matrix [-]
    real(r8), allocatable                     :: r_prev_forc (:,:,:)                       ! Previous step forcing perturbations
    real(r8), allocatable                     :: r_curr_forc (:,:,:)                       ! Current step forcing perturbations
-   logical                                   :: initialized = .false.                     ! Flag to indicate if is initialized
 
-   ! Soil moisture perturbations
-   integer,  parameter                       :: nvar_sm = nl_soil                         ! Number of perturbed soil moisture layers
+   ! Soil moisture perturbations (Table 1 in [2] & Table 2 in [3])
+   integer,  parameter                       :: nvar_sm = nl_soil                         ! Soil moisture variable count (10 layers)
    real(r8), parameter                       :: tau_sm = 3.0                              ! Correlation time scale in hours
    real(r8)                                  :: phi_sm                                    ! Soil moisture AR(1) correlation [-]
-   real(r8)                                  :: sigma_eps_sm                              ! Soil AR(1) noise standard deviation [-]
+   real(r8)                                  :: sigma_eps_sm                              ! Soil moisture AR(1) noise standard deviation [-]
    real(r8), dimension(nvar_sm)              :: sigma_sm = (/                             &
          0.105_r8, 0.166_r8, 0.102_r8, 6.61e-3_r8, 3.69e-3_r8,                            &
-         1.22e-3_r8, 1.83e-3_r8, 2.61e-3_r8, 3.65e-3_r8, 4.55e-3_r8 /)                    ! Soil moisture std. deviations [kg/m2]
+         1.22e-3_r8, 1.83e-3_r8, 2.61e-3_r8, 3.65e-3_r8, 4.55e-3_r8 /)                    ! Soil moisture perturbation standard deviations
    real(r8), dimension(nvar_sm,nvar_sm)      :: C_sm = reshape([                          &
          1.0_r8, 0.9_r8, 0.8_r8, 0.7_r8, 0.6_r8, 0.5_r8, 0.4_r8, 0.3_r8, 0.2_r8, 0.1_r8,  &
          0.9_r8, 1.0_r8, 0.9_r8, 0.8_r8, 0.7_r8, 0.6_r8, 0.5_r8, 0.4_r8, 0.3_r8, 0.2_r8,  &
@@ -100,21 +105,22 @@ MODULE MOD_DA_Ens
          0.3_r8, 0.4_r8, 0.5_r8, 0.6_r8, 0.7_r8, 0.8_r8, 0.9_r8, 1.0_r8, 0.9_r8, 0.8_r8,  &
          0.2_r8, 0.3_r8, 0.4_r8, 0.5_r8, 0.6_r8, 0.7_r8, 0.8_r8, 0.9_r8, 1.0_r8, 0.9_r8,  &
          0.1_r8, 0.2_r8, 0.3_r8, 0.4_r8, 0.5_r8, 0.6_r8, 0.7_r8, 0.8_r8, 0.9_r8, 1.0_r8], &
-         shape=[nvar_sm, nvar_sm])                                                        ! Cross-layer correlation
+         shape=[nvar_sm, nvar_sm])                                                        ! Soil moisture cross-layer correlation matrix [-]
    real(r8), allocatable                     :: r_prev_sm   (:,:,:)                       ! Previous step soil moisture perturbation
    real(r8), allocatable                     :: r_curr_sm   (:,:,:)                       ! Current step soil moisture perturbation
 
-   ! Snow perturbations
-   integer, parameter                        :: nvar_snow = 2                            ! Number of perturbed snow variables
-   real(r8), parameter                       :: tau_snow = 12.0_r8                       ! Correlation time scale [hours]
-   real(r8), dimension(nvar_snow), parameter :: sigma_snow = (/0.005_r8, 0.01_r8/)       ! Standard deviations of relative SWE and snow depth perturbations
-   real(r8), dimension(nvar_snow,nvar_snow)  :: C_snow = reshape([                       &
-         1.0_r8, 0.9_r8, 0.9_r8, 1.0_r8],                                                &
-         shape=[nvar_snow, nvar_snow])                                                   ! SWE and snow depth cross-correlation
-   real(r8)                                  :: phi_snow                                 ! AR(1) autocorrelation coefficient
-   real(r8)                                  :: sigma_eps_snow                           ! AR(1) innovation scaling factor
-   real(r8), allocatable                     :: r_prev_snow (:,:,:)                      ! Previous SWE and snow depth perturbations
-   real(r8), allocatable                     :: r_curr_snow (:,:,:)                      ! Current SWE and snow depth perturbations
+   ! Snow perturbations ([4] & Table 1 in [5])
+   integer, parameter                        :: nvar_snow = 2                             ! Snow variables count (swe, snowdp)
+   real(r8), parameter                       :: tau_snow = 12.0_r8                        ! Correlation time scale in hours
+   real(r8)                                  :: phi_snow                                  ! Snow AR(1) correlation [-]
+   real(r8)                                  :: sigma_eps_snow                            ! Snow AR(1) noise standard deviation [-]
+   real(r8), dimension(nvar_snow), parameter :: sigma_snow = (/0.005_r8, 0.01_r8/)        ! Snow perturbation standard deviations
+   real(r8), dimension(nvar_snow,nvar_snow)  :: C_snow = reshape([                        &
+         1.0_r8, 0.9_r8, 0.9_r8, 1.0_r8],                                                 &
+         shape=[nvar_snow, nvar_snow])                                                    ! Snow cross-correlation matrix [-]
+   real(r8), allocatable                     :: r_prev_snow (:,:,:)                       ! Previous step snow perturbations
+   real(r8), allocatable                     :: r_curr_snow (:,:,:)                       ! Current step snow perturbations
+
 !-----------------------------------------------------------------------
 
 CONTAINS
@@ -173,19 +179,21 @@ CONTAINS
          allocate(r_curr_forc (numpatch,nvar_forc,DEF_DA_ENS_NUM))
          allocate(r_prev_sm   (numpatch,nvar_sm,  DEF_DA_ENS_NUM))
          allocate(r_curr_sm   (numpatch,nvar_sm,  DEF_DA_ENS_NUM))
-         allocate(r_prev_snow (numpatch, nvar_snow,DEF_DA_ENS_NUM))
-         allocate(r_curr_snow (numpatch, nvar_snow,DEF_DA_ENS_NUM))
+         allocate(r_prev_snow (numpatch,nvar_snow,DEF_DA_ENS_NUM))
+         allocate(r_curr_snow (numpatch,nvar_snow,DEF_DA_ENS_NUM))
          r_prev_forc = 0.0_r8
          r_curr_forc = 0.0_r8
          r_prev_sm   = 0.0_r8
          r_curr_sm   = 0.0_r8
          r_prev_snow = 0.0_r8
          r_curr_snow = 0.0_r8
-         initialized = .true.
 
-         ! Apply fixed soil parameter samples from the const file once.
-         porsl_ens  = spread(porsl,  2, DEF_DA_ENS_NUM+1)
-         hksati_ens = spread(hksati, 2, DEF_DA_ENS_NUM+1)
+         ! Soil-parameter ensemble ([6], Eqs.6, 8).
+         ! NOTE: The soil-parameter ensemble is time-invariant. Initialize 
+         !       it once so that every later time step reuses the same 
+         !       parameter ensemble.
+         porsl_ens  = spread(porsl, 2,DEF_DA_ENS_NUM+1)
+         hksati_ens = spread(hksati,2,DEF_DA_ENS_NUM+1)
 
          IF (DEF_DA_ENS_SOILPARAM) THEN
             DO np = 1, numpatch
@@ -194,18 +202,17 @@ CONTAINS
                   wf_total = wf_sand(il,np) + wf_clay(il,np) + wf_silt(il,np)
                   clay_pct = wf_clay(il,np)/wf_total * 100.0_r8
                   silt_pct = wf_silt(il,np)/wf_total * 100.0_r8
-
-                  ! Pedotransfer uncertainty ([3], Eqs.6, 8), scaled by 0.1.
                   sigma_porsl  = 0.1_r8 * (7.73_r8-0.073_r8*clay_pct) / 100.0_r8
                   sigma_hksati = 0.1_r8 * (0.459_r8+0.00321_r8*silt_pct)
                   DO iens = 1, DEF_DA_ENS_NUM
                      porsl_ens(il,iens,np) = max(0.01_r8, min(0.99_r8, porsl_ens(il,0,np)+sigma_porsl*z_porsl(iens)))
-                     hksati_ens(il,iens,np) = 10.0_r8**(log10(hksati_ens(il,0,np))+sigma_hksati*z_hksati(iens))
-                     hksati_ens(il,iens,np) = max(hksati_ens(il,iens,np), 1.0e-10_r8)
+                     hksati_ens(il,iens,np) = max(10.0_r8**(log10(hksati_ens(il,0,np))+sigma_hksati*z_hksati(iens)), 1.0e-10_r8)
                   ENDDO
                ENDDO
             ENDDO
          ENDIF
+
+         initialized = .true.
       ENDIF
 
       ! Calculate AR(1) parameters
@@ -315,8 +322,6 @@ CONTAINS
                r_curr_forc(np,i,j) = phi_forc * r_prev_forc(np,i,j) + sigma_eps_forc * zxL_forc(i,j)
             ENDDO
          ENDDO
-         ! No AR(1) process, directly use correlated random variables
-         ! R_curr_forc(np,:,:) = zxL
 
          ! Normalize the disturbance ensemble samples to mean 0
          mean_r_forc = sum(r_curr_forc(np,:,:), dim=2)/DEF_DA_ENS_NUM
@@ -353,14 +358,14 @@ CONTAINS
                ENDDO
             ENDDO
 
-            ! normalize z to mean 0 and std 1
+            ! Normalize z to mean 0 and std 1
             DO i = 1, nvar_sm
                mean_z_sm(i) = sum(z_sm(i,:))/DEF_DA_ENS_NUM
                std_z_sm(i) = sqrt(sum((z_sm(i,:) - mean_z_sm(i))**2)/(DEF_DA_ENS_NUM - 1))
                z_sm(i,:) = (z_sm(i,:) - mean_z_sm(i))/std_z_sm(i)
             ENDDO
 
-            ! multiply by Cholesky factor to introduce cross-layer correlation (L*z)
+            ! Multiply by Cholesky factor to introduce cross-layer correlation (L*z)
             CALL dgemm('N', 'N', nvar_sm, DEF_DA_ENS_NUM, nvar_sm, &
                1.0_r8, L_sm, nvar_sm, z_sm, nvar_sm, 0.0_r8, zxL_sm, nvar_sm)
 
@@ -448,7 +453,7 @@ CONTAINS
 
                ! Update SWE and snow depth and compensate aquifer storage.
                wa_ens    (j,np) = wa_ens(j,np) - scv_ens(j,np)*r_curr_snow(np,1,j)
-               scv_ens   (j,np) = scv_ens(j,np)    * (1.0_r8+r_curr_snow(np,1,j))
+               scv_ens   (j,np) = scv_ens(j,np) * (1.0_r8+r_curr_snow(np,1,j))
                snowdp_ens(j,np) = snowdp_ens(j,np) * (1.0_r8+r_curr_snow(np,2,j))
             ENDDO
          ENDIF
@@ -735,16 +740,15 @@ CONTAINS
 ! DESCRIPTION:
 !   Set the final model states and outputs after data assimilation.
 !
-!   When land-atmosphere feedback is enabled, apply the analysis
-!   ensemble means for restart states and fluxes.
+!   When land-atmosphere feedback is enabled, apply the analysis ensemble 
+!   means for restart states and fluxes. Reconcile the ensemble-mean states 
+!   after the analysis so that the water and energy balances remain consistent 
+!   for the next model step.
 !
 !   Otherwise, restore the open-loop trajectory for diagnostic.
 !-----------------------------------------------------------------------------
-      integer  :: np, j, k, snl, lb, ib, ir
-      real(r8) :: snow_liq, zi_snow
-      logical  :: active(DEF_DA_ENS_NUM)
-
-
+      integer  :: np, k, snl, ib, ir
+!-----------------------------------------------------------------------------
       IF (numpatch > 0) THEN
          CALL load_member(0)
 
@@ -859,66 +863,48 @@ CONTAINS
 
             ! Preserve soil and absorption in the ensemble mean snow.
             DO ib = 1, 2
-              DO ir = 1, 2
-                 WHERE (fsno > 0.0_r8 .and. fsno < 1.0_r8)
-                    ssoi(ib,ir,:) = sum(ssoi_ens(ib,ir,1:,:) * (1.0_r8-fsno_ens(1:,:)), dim=1) &
+               DO ir = 1, 2
+                  WHERE (fsno > 0.0_r8 .and. fsno < 1.0_r8)
+                     ssoi(ib,ir,:) = sum(ssoi_ens(ib,ir,1:,:) * (1.0_r8-fsno_ens(1:,:)), dim=1)    &
                                     / (DEF_DA_ENS_NUM*(1.0_r8-fsno))
-                    ssno(ib,ir,:) = sum(ssno_ens(ib,ir,1:,:) * fsno_ens(1:,:), dim=1) &
+                     ssno(ib,ir,:) = sum(ssno_ens(ib,ir,1:,:) * fsno_ens(1:,:), dim=1)             &
                                     / (DEF_DA_ENS_NUM*fsno)
-                 END WHERE
-              ENDDO
+                  ENDWHERE
+               ENDDO
             ENDDO
 
             ! Reconcile bulk snow storage with the ensemble-mean snow layers.
             DO np = 1, numpatch
-              IF ((patchtype(np) /= 0 .and. patchtype(np) /= 1 .and. patchtype(np) /= 3) .or. &
-                  dz_sno(0,np) <= 0.0_r8) CYCLE
+               IF (all(patchtype(np) /= [0,1,3])) CYCLE 
+               IF (dz_sno(0,np) <= 0.0_r8) CYCLE
 
-              snl = 0
-              DO j = maxsnl+1, 0
-                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) snl = snl - 1
-              ENDDO
-              lb = snl + 1
+               ! Members without an explicit snow layer store their snow only as bulk
+               ! SWE and snow depth. Add those amounts to the bottom snow layer so that
+               ! the averaged layer state accounts for all ensemble members.
+               wice_soisno(0,np) = wice_soisno(0,np) + sum(scv_ens(1:,np), mask=dz_sno_ens(0,1:,np) <= 0.0_r8)/DEF_DA_ENS_NUM
+               dz_sno(0,np) = dz_sno(0,np) + sum(snowdp_ens(1:,np), mask=dz_sno_ens(0,1:,np) <= 0.0_r8)/DEF_DA_ENS_NUM
 
-              ! Include unlayered snow in the bottom layer.
-              active = dz_sno_ens(0,1:,np) > 0.0_r8
-              wice_soisno(0,np) = wice_soisno(0,np) + &
-                  sum(scv_ens(1:,np), mask=.not. active)/DEF_DA_ENS_NUM
-              dz_sno(0,np) = dz_sno(0,np) + &
-                  sum(snowdp_ens(1:,np), mask=.not. active)/DEF_DA_ENS_NUM
-
-              ! Thin snow retains only ice. Transfer liquid water to the soil/ice surface.
-              IF (snowdp(np) < 0.01_r8) THEN
-                 snow_liq             = sum(wliq_soisno(lb:0,np))
-                 scv(np)              = scv(np) - snow_liq
-                 wliq_soisno(1,np)    = wliq_soisno(1,np) + snow_liq
-                 z_sno      (lb:0,np) = 0.0_r8
-                 dz_sno     (lb:0,np) = 0.0_r8
-                 t_soisno   (lb:0,np) = 0.0_r8
-                 wice_soisno(lb:0,np) = 0.0_r8
-                 wliq_soisno(lb:0,np) = 0.0_r8
-              ENDIF
-
-              ! Average temperatures over active members and rebuild layer centers.
-              snl = 0
-              DO j = maxsnl+1, 0
-                IF (wliq_soisno(j,np) + wice_soisno(j,np) > 0.0_r8) snl = snl - 1
-              ENDDO
-              lb = snl + 1
-              zi_snow = 0.0_r8
-              DO k = 0, lb, -1
-                IF (dz_sno(k,np) <= 0.0_r8) EXIT
-                active = dz_sno_ens(k,1:,np) > 0.0_r8
-                IF (count(active) > 0) THEN
-                  t_soisno(k,np) = sum(t_soisno_ens(k,1:,np), mask=active)/count(active)
-                ELSE
-                  t_soisno(k,np) = tfrz
-                ENDIF
-                z_sno(k,np)    = zi_snow - 0.5_r8*dz_sno(k,np)
-                zi_snow        = zi_snow - dz_sno(k,np)
-              ENDDO
+               ! Collapse snow shallower than 1 cm by keep its ice in bulk SWE and 
+               ! move its liquid water to the top soil layer.
+               snl = -count(wice_soisno(maxsnl+1:0,np) + wliq_soisno(maxsnl+1:0,np) > 0.0_r8)
+               IF (snowdp(np) < 0.01_r8) THEN
+                  scv(np)              = scv(np) - sum(wliq_soisno(snl+1:0,np))
+                  wliq_soisno(1,np)    = wliq_soisno(1,np) + sum(wliq_soisno(snl+1:0,np))
+                  z_sno      (snl+1:0,np) = 0.0_r8
+                  dz_sno     (snl+1:0,np) = 0.0_r8
+                  t_soisno   (snl+1:0,np) = 0.0_r8
+                  wice_soisno(snl+1:0,np) = 0.0_r8
+                  wliq_soisno(snl+1:0,np) = 0.0_r8
+               ENDIF
+               
+               ! Recompute temperatures of the remaining snow layers.
+               snl = -count(wice_soisno(maxsnl+1:0,np) + wliq_soisno(maxsnl+1:0,np) > 0.0_r8)
+               DO k = 0, snl+1, -1
+                  t_soisno(k,np) = sum(t_soisno_ens(k,1:,np), mask=dz_sno_ens(k,1:,np) > 0.0_r8)   &
+                                    /count(dz_sno_ens(k,1:,np) > 0.0_r8)
+                  z_sno(k,np) = -sum(dz_sno(k:0,np)) + 0.5_r8*dz_sno(k,np)
+               ENDDO
             ENDDO
-
          ENDIF
       ENDIF
 
