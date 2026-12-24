@@ -655,8 +655,8 @@ MODULE MOD_Namelist
    character(len=16)  :: DEF_DA_OBS_SENSOR(10)     = ''
    character(len=16)  :: DEF_DA_OBS_VAR(10)        = ''
    character(len=16)  :: DEF_DA_OBS_TARGET(10)     = ''
-   real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 1.4
-   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.1_r8
+   real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 0.0
+   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.0
 
    integer            :: DEF_DA_ENS_NUM            = 20
    logical            :: DEF_DA_ENS_SM             = .false.

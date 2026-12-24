@@ -50,11 +50,11 @@ MODULE MOD_DA_Target_SCREEN
 
    CONTAINS
 
-      procedure                             :: init       => Target_SCREEN_init    ! Configure sources and assimilation parameters
-      procedure                             :: forward    => Target_SCREEN_forward ! Compute model- and observation-space H(x) from enabled sources
-      procedure                             :: save       => Target_SCREEN_save    ! Copy model-space H(x) into shared diagnostics
-      procedure                             :: clear      => Target_SCREEN_clear   ! Clear time-step data while retaining configurations
-      procedure                             :: prepare    => Target_SCREEN_prepare ! Select nearby observations and localize error variances
+      procedure                             :: init       => SCREEN_init    ! Configure sources and assimilation parameters
+      procedure                             :: forward    => SCREEN_forward ! Compute model- and observation-space H(x) from enabled sources
+      procedure                             :: save       => SCREEN_save    ! Copy model-space H(x) into shared diagnostics
+      procedure                             :: clear      => SCREEN_clear   ! Clear time-step data while retaining configurations
+      procedure                             :: prepare    => SCREEN_prepare ! Select nearby observations and localize error variances
 
    END type SCREEN_type
 
@@ -73,7 +73,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SCREEN_init(this, configs)
+   SUBROUTINE SCREEN_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(SCREEN_type), intent(inout)     :: this
@@ -93,11 +93,11 @@ CONTAINS
       site_configs%var_name    = this%cfgs%var_name
       CALL this%site%init(site_configs)
 
-   END SUBROUTINE Target_SCREEN_init
+   END SUBROUTINE SCREEN_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SCREEN_forward(this, idate, deltim)
+   SUBROUTINE SCREEN_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(SCREEN_type), intent(inout)     :: this
@@ -106,22 +106,22 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%site%forward(idate, deltim)
 
-   END SUBROUTINE Target_SCREEN_forward
+   END SUBROUTINE SCREEN_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SCREEN_clear(this)
+   SUBROUTINE SCREEN_clear(this)
 
 !-----------------------------------------------------------------------------
       class(SCREEN_type), intent(inout)     :: this
 !-----------------------------------------------------------------------------
       CALL this%site%clear()
 
-   END SUBROUTINE Target_SCREEN_clear
+   END SUBROUTINE SCREEN_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SCREEN_save(this, is_analysis)
+   SUBROUTINE SCREEN_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(SCREEN_type), intent(in)        :: this
@@ -166,11 +166,11 @@ CONTAINS
          ENDDO
       ENDDO
 
-   END SUBROUTINE Target_SCREEN_save
+   END SUBROUTINE SCREEN_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SCREEN_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE SCREEN_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(SCREEN_type),     intent(in)    :: this
@@ -219,7 +219,7 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE Target_SCREEN_prepare
+   END SUBROUTINE SCREEN_prepare
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Target_SCREEN

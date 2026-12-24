@@ -12,21 +12,14 @@ MODULE MOD_DA_Source_OPT
 !   patch-space forward calculation, and mapping to observation-grid cells.
 !
 ! WORKFLOW:
-!   1. Init: Store the stream configuration and initialize GridType to
-!      define the observation grid and build the patch mapping.
-!   2. Forward: Read current observations through GridType and compute H(x)
-!      on model patches. For assimilation, map patch H(x) to the observation
-!      grid and extract values at the current observation locations. Gather
-!      and broadcast observation-space H(x) across all processes. For
-!      multiple streams, concatenate observations and matching H(x).
-!   3. Clear: Release current observations and H(x), retaining the stream
-!      configuration, reference grid, and spatial mapping.
+!   1. Init: configure the observation stream and build the reference grid.
+!   2. Forward: read observations, compute H(x) on patches, and map it to the
+!      observation grid.
+!   3. Clear: release current observations and H(x), retaining the configuration.
 !
 ! SUPPORTED:
 !   fSCA:
-!      Fractional snow-covered area retrieved from optical satellite
-!      observations [0-1]. The snow depletion curve computes H(x) from
-!      snow water equivalent and snow depth.
+!      Retrieved fractional snow-covered area [0-1]. 
 !
 ! HISTORY:
 !   Zhuo Wang, 11/2026: Snow observation module development and refactoring.
@@ -44,7 +37,7 @@ MODULE MOD_DA_Source_OPT
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
-! Optical observation derived type
+! Optical remote sensing observation derived type
 !-----------------------------------------------------------------------------
    type :: OPT_type
 
@@ -54,9 +47,9 @@ MODULE MOD_DA_Source_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => Source_OPT_init        ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => Source_OPT_forward     ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                   :: clear      => Source_OPT_clear       ! Clear observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => OPT_init        ! Initialize the observation reader and grid mapping
+      procedure, PUBLIC                   :: forward    => OPT_forward     ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                   :: clear      => OPT_clear       ! Clear observations and H(x), retaining the mapping
 
    END type OPT_type
 
@@ -70,7 +63,7 @@ MODULE MOD_DA_Source_OPT
    END type OPT_config_type
 
 !-----------------------------------------------------------------------------
-! Collection of optical observation streams and their combined data.
+! Collection of optical remote sensing observation streams and their combined data.
 !-----------------------------------------------------------------------------
    type :: OPT_set_type
 
@@ -87,19 +80,20 @@ MODULE MOD_DA_Source_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => Source_OPT_set_init    ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => Source_OPT_set_concat  ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => Source_OPT_set_forward ! Run all streams and combine their records
-      procedure, PUBLIC                   :: clear      => Source_OPT_set_clear   ! Clear observations and H(x), retaining configurations
+      procedure, PUBLIC                   :: init       => OPT_set_init    ! Initialize all observation streams
+      procedure, PUBLIC                   :: concat     => OPT_set_concat  ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                   :: forward    => OPT_set_forward ! Run all streams and combine their records
+      procedure, PUBLIC                   :: clear      => OPT_set_clear   ! Clear observations and H(x), retaining configurations
 
    END type OPT_set_type
 
 !-----------------------------------------------------------------------------
+
 CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_init(this, source_name, sensor_name, var_name, istream)
+   SUBROUTINE OPT_init(this, source_name, sensor_name, var_name, istream)
 
 !-----------------------------------------------------------------------------
       class(OPT_type),  intent(inout)     :: this
@@ -110,11 +104,11 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
 
-   END SUBROUTINE Source_OPT_init
+   END SUBROUTINE OPT_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_forward(this, idate, deltim)
+   SUBROUTINE OPT_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(OPT_type), intent(inout)      :: this
@@ -129,7 +123,6 @@ CONTAINS
       integer,  allocatable               :: iloc(:)
       integer,  allocatable               :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
-      integer                             :: iobs, iens, np, ipart, ipol
       integer                             :: ib, jb, il, jl
       integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
 !-----------------------------------------------------------------------------
@@ -139,7 +132,7 @@ CONTAINS
       CALL this%y%read(idate, deltim)
       IF (this%y%nobs == 0) RETURN
 
-      ! Compute model-space H(x).
+      ! Compute patch-level H(x).
       allocate(this%hx_model(0:DEF_DA_ENS_NUM, numpatch))
       this%hx_model = spval
 
@@ -190,12 +183,12 @@ CONTAINS
          DO iobs = 1, this%y%nobs
             ib = this%y%grid%xblk(this%y%jj(iobs))
             jb = this%y%grid%yblk(this%y%ii(iobs))
-            IF (ib == 0 .or. jb == 0) CYCLE
-            IF (gblock%pio(ib,jb) /= p_iam_glb) CYCLE
-
             il = this%y%grid%xloc(this%y%jj(iobs))
             jl = this%y%grid%yloc(this%y%ii(iobs))
+            IF (ib == 0 .or. jb == 0) CYCLE
+            IF (gblock%pio(ib,jb) /= p_iam_glb) CYCLE
             area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
+
             IF (area_obs > 0.0_r8 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
                ndata = ndata + 1
                iloc(ndata) = iobs
@@ -245,11 +238,11 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 #endif
 
-   END SUBROUTINE Source_OPT_forward
+   END SUBROUTINE OPT_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_clear(this)
+   SUBROUTINE OPT_clear(this)
 
 !-----------------------------------------------------------------------------
       class(OPT_type), intent(inout)      :: this
@@ -258,11 +251,11 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE Source_OPT_clear
+   END SUBROUTINE OPT_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_set_init(this, configs)
+   SUBROUTINE OPT_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type),  intent(inout) :: this
@@ -271,22 +264,25 @@ CONTAINS
       integer                             :: i
 !-----------------------------------------------------------------------------
       CALL this%clear()
-      IF (allocated(this%sensors)) deallocate(this%sensors, this%cfgs)
+      IF (allocated(this%sensors)) deallocate(this%sensors)
+      IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
+      this%nsensor = 0      
+      IF (size(configs) == 0) RETURN
 
       this%nsensor = size(configs)
-      allocate(this%cfgs(this%nsensor), this%sensors(this%nsensor))
+      allocate(this%cfgs(this%nsensor))
+      allocate(this%sensors(this%nsensor))
       this%cfgs = configs
-
       DO i = 1, this%nsensor
          CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
             this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%istream)
       ENDDO
 
-   END SUBROUTINE Source_OPT_set_init
+   END SUBROUTINE OPT_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_set_clear(this)
+   SUBROUTINE OPT_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type), intent(inout)  :: this
@@ -300,15 +296,17 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
 
+      IF (.not. allocated(this%sensors)) RETURN
+
       DO is = 1, this%nsensor
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE Source_OPT_set_clear
+   END SUBROUTINE OPT_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_set_concat(this)
+   SUBROUTINE OPT_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type), intent(inout)  :: this
@@ -323,36 +321,40 @@ CONTAINS
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (.not. allocated(this%sensors)) RETURN
 
-      ! Combine observations and matching H(x) in stream order.
       DO is = 1, this%nsensor
+         IF (this%sensors(is)%y%nobs == 0) CYCLE
+         IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
          this%nobs = this%nobs + this%sensors(is)%y%nobs
       ENDDO
-      IF (this%nobs == 0) RETURN
+      IF (this%nobs == 0) return
 
-      allocate(this%lat   (this%nobs))
-      allocate(this%lon   (this%nobs))
-      allocate(this%y     (this%nobs))
-      allocate(this%sigma (this%nobs))
+      allocate(this%lat(this%nobs))
+      allocate(this%lon(this%nobs))
+      allocate(this%y(this%nobs))
+      allocate(this%sigma(this%nobs))
       allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
 
       offset = 0
       DO is = 1, this%nsensor
+         IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
+
          n = this%sensors(is)%y%nobs
          IF (n == 0) CYCLE
 
-         this%lat   (offset+1:offset+n)   = this%sensors(is)%y%lat
-         this%lon   (offset+1:offset+n)   = this%sensors(is)%y%lon
-         this%y     (offset+1:offset+n)   = this%sensors(is)%y%y
-         this%sigma (offset+1:offset+n)   = this%sensors(is)%y%sigma
+         this%lat(offset+1:offset+n) = this%sensors(is)%y%lat
+         this%lon(offset+1:offset+n) = this%sensors(is)%y%lon
+         this%y(offset+1:offset+n) = this%sensors(is)%y%y
+         this%sigma(offset+1:offset+n) = this%sensors(is)%y%sigma
          this%hx_obs(offset+1:offset+n,:) = this%sensors(is)%hx_obs
+
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE Source_OPT_set_concat
+   END SUBROUTINE OPT_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_OPT_set_forward(this, idate, deltim)
+   SUBROUTINE OPT_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(OPT_set_type), intent(inout)  :: this
@@ -361,12 +363,15 @@ CONTAINS
 
       integer                             :: is
 !-----------------------------------------------------------------------------
+      IF (.not. allocated(this%sensors)) RETURN
+
       DO is = 1, this%nsensor
          CALL this%sensors(is)%forward(idate, deltim)
       ENDDO
+
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE Source_OPT_set_forward
+   END SUBROUTINE OPT_set_forward
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Source_OPT

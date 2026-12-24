@@ -29,7 +29,6 @@ MODULE MOD_DA_Assim_SCREEN
    IMPLICIT NONE
 
    type(SCREEN_type), private          :: t2m, q2m
-   logical                             :: use_t2m, use_q2m
    real(r8), allocatable               :: tref_ens_f(:,:),  tref_ens_a(:,:)
    real(r8), allocatable               :: rhref_ens_f(:,:), rhref_ens_a(:,:)
 
@@ -55,12 +54,11 @@ CONTAINS
 
       CALL t2m%init(pack(configs, DEF_DA_OBS_TARGET == 'T2M'))
       CALL q2m%init(pack(configs, DEF_DA_OBS_TARGET == 'Q2M'))
-      use_t2m = t2m%site%nsensor > 0
-      use_q2m = q2m%site%nsensor > 0
 
+      ! Keep both fields for ANATQ, which selects patches by their difference.
       IF (DEF_DA .and. p_is_worker) THEN
-         IF (use_t2m) allocate(tref_ens_f (0:DEF_DA_ENS_NUM,numpatch), tref_ens_a (0:DEF_DA_ENS_NUM,numpatch))
-         IF (use_q2m) allocate(rhref_ens_f(0:DEF_DA_ENS_NUM,numpatch), rhref_ens_a(0:DEF_DA_ENS_NUM,numpatch))
+         allocate(tref_ens_f (0:DEF_DA_ENS_NUM,numpatch), tref_ens_a (0:DEF_DA_ENS_NUM,numpatch))
+         allocate(rhref_ens_f(0:DEF_DA_ENS_NUM,numpatch), rhref_ens_a(0:DEF_DA_ENS_NUM,numpatch))
       ENDIF
 
    END SUBROUTINE init_DA_SCREEN
@@ -89,8 +87,8 @@ CONTAINS
 
       ! Apply the localized LETKF updates to each soil patch.
       IF (p_is_worker .and. numpatch > 0) THEN
-         IF (use_t2m) tref_ens_f  = tref_ens
-         IF (use_q2m) rhref_ens_f = rhref_ens
+         tref_ens_f  = tref_ens
+         rhref_ens_f = rhref_ens
 
          DO np = 1, numpatch
             IF (patchtype(np) /= 0) CYCLE
@@ -117,8 +115,8 @@ CONTAINS
          ENDDO
 
          ! Preserve the analyses for ANATQ before recomputing diagnostic RH.
-         IF (use_t2m) tref_ens_a  = tref_ens
-         IF (use_q2m) rhref_ens_a = rhref_ens
+         tref_ens_a  = tref_ens
+         rhref_ens_a = rhref_ens
       ENDIF
 
       CALL t2m%forward(idate, deltim)

@@ -61,12 +61,12 @@ MODULE MOD_DA_Target_SNOW
 
    CONTAINS
 
-      procedure                            :: init       => Target_SNOW_init    ! Configure enabled sources and assimilation parameters
-      procedure                            :: forward    => Target_SNOW_forward ! Compute model- and observation-space H(x)
-      procedure                            :: save       => Target_SNOW_save    ! Save forecast or analysis H(x) for optical streams
-      procedure                            :: clear      => Target_SNOW_clear   ! Clear current observations and H(x)
-      procedure                            :: concat     => Target_SNOW_concat  ! Combine observations and matching ensemble H(x)
-      procedure                            :: prepare    => Target_SNOW_prepare ! Prepare the local observation package for LETKF
+      procedure                            :: init       => SNOW_init    ! Configure enabled sources and assimilation parameters
+      procedure                            :: forward    => SNOW_forward ! Compute model- and observation-space H(x)
+      procedure                            :: save       => SNOW_save    ! Save forecast or analysis H(x) for optical streams
+      procedure                            :: clear      => SNOW_clear   ! Clear current observations and H(x)
+      procedure                            :: concat     => SNOW_concat  ! Combine observations and matching ensemble H(x)
+      procedure                            :: prepare    => SNOW_prepare ! Prepare the local observation package for LETKF
    END type SNOW_type
 
    type :: SNOW_config_type
@@ -84,7 +84,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SNOW_init(this, configs)
+   SUBROUTINE SNOW_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(SNOW_type),      intent(inout)  :: this
@@ -131,11 +131,11 @@ CONTAINS
       CALL this%site%init(pack(sites, (sites%source_name == 'SITE' .or. &
          sites%source_name == 'site') .and. sites%var_name == 'SD'))
 
-   END SUBROUTINE Target_SNOW_init
+   END SUBROUTINE SNOW_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SNOW_clear(this)
+   SUBROUTINE SNOW_clear(this)
 !-----------------------------------------------------------------------------
       class(SNOW_type), intent(inout)      :: this
 !-----------------------------------------------------------------------------
@@ -149,11 +149,11 @@ CONTAINS
       CALL this%opt%clear()
       CALL this%site%clear()
 
-   END SUBROUTINE Target_SNOW_clear
+   END SUBROUTINE SNOW_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SNOW_concat(this)
+   SUBROUTINE SNOW_concat(this)
 !-----------------------------------------------------------------------------
       class(SNOW_type), intent(inout)      :: this
 
@@ -201,11 +201,11 @@ CONTAINS
          offset = offset + n
       ENDIF
 
-   END SUBROUTINE Target_SNOW_concat
+   END SUBROUTINE SNOW_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SNOW_forward(this, idate, deltim)
+   SUBROUTINE SNOW_forward(this, idate, deltim)
 !-----------------------------------------------------------------------------
       class(SNOW_type), intent(inout)      :: this
       integer,          intent(in)         :: idate(3)
@@ -215,11 +215,11 @@ CONTAINS
       IF (this%site%nsensor > 0) CALL this%site%forward(idate, deltim)
       CALL this%concat()
 
-   END SUBROUTINE Target_SNOW_forward
+   END SUBROUTINE SNOW_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SNOW_save(this, is_analysis)
+   SUBROUTINE SNOW_save(this, is_analysis)
 !-----------------------------------------------------------------------------
       class(SNOW_type), target, intent(in) :: this
       logical,                 intent(in)  :: is_analysis
@@ -279,11 +279,11 @@ CONTAINS
          ENDDO
       ENDDO
 
-   END SUBROUTINE Target_SNOW_save
+   END SUBROUTINE SNOW_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SNOW_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE SNOW_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 !-----------------------------------------------------------------------------
       class(SNOW_type),       intent(in)  :: this
       integer,                intent(in)  :: np
@@ -335,7 +335,7 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE Target_SNOW_prepare
+   END SUBROUTINE SNOW_prepare
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Target_SNOW

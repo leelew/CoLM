@@ -59,12 +59,12 @@ MODULE MOD_DA_Target_ST
 
    CONTAINS
 
-      procedure                           :: init       => Target_ST_init     ! Configure enabled sources and assimilation parameters
-      procedure                           :: forward    => Target_ST_forward  ! Compute model- and observation-space H(x) from enabled sources
-      procedure                           :: save       => Target_ST_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
-      procedure                           :: clear      => Target_ST_clear    ! Deallocate combined records and clear source observations
-      procedure                           :: concat     => Target_ST_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
-      procedure                           :: prepare    => Target_ST_prepare  ! Prepare 'data package' used for data assimilation at each patch
+      procedure                           :: init       => ST_init     ! Configure enabled sources and assimilation parameters
+      procedure                           :: forward    => ST_forward  ! Compute model- and observation-space H(x) from enabled sources
+      procedure                           :: save       => ST_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
+      procedure                           :: clear      => ST_clear    ! Deallocate combined records and clear source observations
+      procedure                           :: concat     => ST_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
+      procedure                           :: prepare    => ST_prepare  ! Prepare 'data package' used for data assimilation at each patch
 
    END type ST_type
 
@@ -84,7 +84,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_ST_init(this, configs)
+   SUBROUTINE ST_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(ST_type),       intent(inout) :: this
@@ -125,11 +125,11 @@ CONTAINS
          deallocate(pm_configs)
       ENDIF
 
-   END SUBROUTINE Target_ST_init
+   END SUBROUTINE ST_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_ST_clear(this)
+   SUBROUTINE ST_clear(this)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(inout)       :: this
@@ -143,11 +143,11 @@ CONTAINS
 
       CALL this%pm%clear()
 
-   END SUBROUTINE Target_ST_clear
+   END SUBROUTINE ST_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_ST_concat(this)
+   SUBROUTINE ST_concat(this)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(inout)       :: this
@@ -185,11 +185,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE Target_ST_concat
+   END SUBROUTINE ST_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_ST_forward(this, idate, deltim)
+   SUBROUTINE ST_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(inout)       :: this
@@ -199,11 +199,11 @@ CONTAINS
       IF (this%use_pm) CALL this%pm%forward(idate, deltim)
       CALL this%concat()
 
-   END SUBROUTINE Target_ST_forward
+   END SUBROUTINE ST_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_ST_save(this, is_analysis)
+   SUBROUTINE ST_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(ST_type), intent(in)          :: this
@@ -257,11 +257,11 @@ CONTAINS
          ENDIF
       ENDDO
 
-   END SUBROUTINE Target_ST_save
+   END SUBROUTINE ST_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_ST_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE ST_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(ST_type),         intent(in)  :: this
@@ -310,7 +310,7 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE Target_ST_prepare
+   END SUBROUTINE ST_prepare
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Target_ST

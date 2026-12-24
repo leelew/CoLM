@@ -56,7 +56,7 @@ MODULE MOD_DA_Target_SM
       real(r8)                            :: infl                           ! Background error covariance inflation factor
 
       type(PM_set_type)                   :: pm                             ! Passive microwave observations and ensemble H(x)
-      type(ANATQ_set_type)                :: anatq                          ! Temperature and relative humidity pseudo-observations and ensemble H(x)
+      type(ANATQ_type)                    :: anatq                          ! Temperature and humidity pseudo-observations and H(x)
 
       integer                             :: nobs = 0                       ! Total number of observations across enabled sources
       real(r8), allocatable               :: lat(:)                         ! Observation latitudes [deg]
@@ -67,12 +67,12 @@ MODULE MOD_DA_Target_SM
 
    CONTAINS
 
-      procedure                           :: init       => Target_SM_init     ! Configure enabled sources and assimilation parameters
-      procedure                           :: forward    => Target_SM_forward  ! Compute model- and observation-space H(x) from enabled sources
-      procedure                           :: save       => Target_SM_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
-      procedure                           :: clear      => Target_SM_clear    ! Deallocate combined records and clear source observations
-      procedure                           :: concat     => Target_SM_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
-      procedure                           :: prepare    => Target_SM_prepare  ! Prepare 'data package' used for data assimilation at each patch
+      procedure                           :: init       => SM_init     ! Configure enabled sources and assimilation parameters
+      procedure                           :: forward    => SM_forward  ! Compute model- and observation-space H(x) from enabled sources
+      procedure                           :: save       => SM_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
+      procedure                           :: clear      => SM_clear    ! Deallocate combined records and clear source observations
+      procedure                           :: concat     => SM_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
+      procedure                           :: prepare    => SM_prepare  ! Prepare 'data package' used for data assimilation at each patch
 
    END type SM_type
 
@@ -92,7 +92,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SM_init(this, configs)
+   SUBROUTINE SM_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(SM_type),       intent(inout) :: this
@@ -137,11 +137,11 @@ CONTAINS
       ! Enable temperature and humidity analysis pseudo-observations.
       this%use_anatq = any(configs%source_name == 'ANATQ')
 
-   END SUBROUTINE Target_SM_init
+   END SUBROUTINE SM_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SM_clear(this)
+   SUBROUTINE SM_clear(this)
 
 !-----------------------------------------------------------------------------
       class(SM_type), intent(inout)       :: this
@@ -156,11 +156,11 @@ CONTAINS
       CALL this%pm%clear()
       CALL this%anatq%clear()
 
-   END SUBROUTINE Target_SM_clear
+   END SUBROUTINE SM_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SM_concat(this)
+   SUBROUTINE SM_concat(this)
 
 !-----------------------------------------------------------------------------
       class(SM_type), intent(inout)       :: this
@@ -211,11 +211,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE Target_SM_concat
+   END SUBROUTINE SM_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SM_forward(this, idate, deltim)
+   SUBROUTINE SM_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(SM_type),     intent(inout)   :: this
@@ -226,11 +226,11 @@ CONTAINS
       IF (this%use_anatq) CALL this%anatq%forward()
       CALL this%concat()
 
-   END SUBROUTINE Target_SM_forward
+   END SUBROUTINE SM_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SM_save(this, is_analysis)
+   SUBROUTINE SM_save(this, is_analysis)
 
 !-----------------------------------------------------------------------------
       class(SM_type), intent(in)          :: this
@@ -285,11 +285,11 @@ CONTAINS
          ENDIF
       ENDDO
 
-   END SUBROUTINE Target_SM_save
+   END SUBROUTINE SM_save
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Target_SM_prepare(this, np, nobs_p, y_p, hx_p, r_p)
+   SUBROUTINE SM_prepare(this, np, nobs_p, y_p, hx_p, r_p)
 
 !-----------------------------------------------------------------------------
       class(SM_type),         intent(in)  :: this
@@ -338,7 +338,7 @@ CONTAINS
       dist = 2.0_r8*6378.1_r8*asin(sqrt(max(0.0_r8,min(1.0_r8,hav))))
       r_p = r_p**2 / max(exp(-(dist**2)/(2.0_r8*this%locr**2)), 1.0e-6_r8)
 
-   END SUBROUTINE Target_SM_prepare
+   END SUBROUTINE SM_prepare
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Target_SM
