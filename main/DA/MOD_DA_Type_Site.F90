@@ -9,8 +9,8 @@ MODULE MOD_DA_Type_Site
 !   A site_obs_type represents one in-situ observation stream. It stores
 !   per-timestep observation vectors and their local patch indices.
 !
-!   SYNOP, ISMN, SNOTEL, and similar in-situ networks are handled by the
-!   single source module. 
+!   This type is used for SYNOP, ISMN, SNOTEL, and similar in-situ networks,
+!   which all share the same source module (SITE).
 !
 ! WORKFLOW:
 !   1. Init: Store the observation source, sensor, and variable names.
@@ -37,8 +37,6 @@ MODULE MOD_DA_Type_Site
 !   +--------+----------+----------------------+--------------------------+
 !   | SITE   | RH2M     | 2 m relative humidity| SYNOP                    |
 !   +--------+----------+----------------------+--------------------------+
-!   | SITE   | SM       | Soil moisture        | ISMN                     |
-!   +--------+----------+----------------------+--------------------------+
 !   | SITE   | SD       | Snow depth           | ISMN                     |
 !   +--------+----------+----------------------+--------------------------+
 !
@@ -63,15 +61,15 @@ MODULE MOD_DA_Type_Site
 !-----------------------------------------------------------------------------
    type :: site_obs_type
 
-      character(len=16)                   :: source_name = ''          ! "site"
+      character(len=16)                   :: source_name = ''          ! "SITE"
       character(len=32)                   :: sensor_name = ''          ! E.g., "SYNOP", "SNOTEL"
-      character(len=16)                   :: var_name    = ''          ! NetCDF variable name
+      character(len=16)                   :: var_name    = ''          ! E.g., "T2M"
 
       integer                             :: nobs                      ! Number of selected observations
       integer,  allocatable               :: ipatch(:)                 ! Local patch for each observation
       real(r8), allocatable               :: lat(:)                    ! Latitude of each observation [deg]
       real(r8), allocatable               :: lon(:)                    ! Longitude of each observation [deg]
-      real(r8), allocatable               :: time(:)                   ! UTC time of each observation [s since begin of current day]
+      real(r8), allocatable               :: time(:)                   ! Seconds since 00:00 UTC of the file date
       real(r8), allocatable               :: y(:)                      ! Observed value
       real(r8), allocatable               :: sigma(:)                  ! Observation error standard deviation
 
@@ -131,8 +129,8 @@ CONTAINS
       integer,              intent(in)    :: idate(3)
       real(r8),             intent(in)    :: deltim
 
+      integer                             :: i                         
       integer                             :: sdate(3)                  ! Timestep start time adjusted to the beginning of step
-      integer                             :: i                         ! Observation index
       integer                             :: month, mday, hour         ! Calendar month, day of month, and UTC hour
       character(len=4)                    :: yearstr                   ! YYYY string for file name
       character(len=2)                    :: monthstr                  ! MM string for file name
@@ -176,7 +174,7 @@ CONTAINS
          allocate(valid(size(time)))
          valid = time >= sdate(3)          .and.  &
             time <  sdate(3) + deltim      .and.  &
-            lat  >= DEF_domain%edges      .and.  &
+            lat  >= DEF_domain%edges       .and.  &
             lat  <= DEF_domain%edgen
          DO i = 1, size(lon)
             valid(i) = valid(i) .and. lon_between_floor(lon(i),DEF_domain%edgew,DEF_domain%edgee)
@@ -222,7 +220,7 @@ CONTAINS
    SUBROUTINE site_obs_map(this)
 
 !-----------------------------------------------------------------------------
-      class(site_obs_type), intent(inout) :: this                      ! Current observation vectors and local mapping
+      class(site_obs_type), intent(inout) :: this                      
 
       integer                             :: iobs                      ! Observation index
       integer                             :: np                        ! Local patch index

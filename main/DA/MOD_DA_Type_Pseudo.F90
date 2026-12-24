@@ -4,10 +4,8 @@
 MODULE MOD_DA_Type_Pseudo
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
-!   Handle one patch-based pseudo-observation variable derived from model
-!   analyses.
+!   Patch-based pseudo-observation variable derived from model analyses.
 !
-! NOTES:
 !   In operational forecasting systems, screen-level temperature and humidity
 !   analyses can provide observational constraints on land-surface variables,
 !   supporting land-atmosphere coupled data assimilation.
@@ -16,10 +14,21 @@ MODULE MOD_DA_Type_Pseudo
 !   analysis values with nonzero analysis increments are treated as
 !   pseudo-observations for subsequent land-surface data assimilation.
 !
+!   This type is used for analysis-derived 2 m temperature and relative
+!   humidity pseudo-observations (ANATQ).
+!
 ! WORKFLOW:
 !   1. Read: Pack selected records on each worker, gather them on master, and
 !      broadcast the combined observation vectors to all processes.
 !   2. Clear: Release the observation vectors and reset the record count.
+!
+! SUPPORTED:
+!   +--------+----------+----------------------+--------------------------+
+!   | Source | Variable | Assimilated state    | Example datasets         |
+!   +--------+----------+----------------------+--------------------------+
+!   | ANATQ  | T2M      | Soil moisture        | [-]                      |
+!   |        | RH2M     |                      |                          |
+!   +--------+----------+----------------------+--------------------------+
 !
 ! HISTORY:
 !   Lu Li, 11/2026: DA v1.0
@@ -36,7 +45,7 @@ MODULE MOD_DA_Type_Pseudo
 !-----------------------------------------------------------------------------
    type :: pseudo_obs_type
 
-      integer                               :: nobs = 0                   ! Number of selected patches
+      integer                               :: nobs                       ! Number of selected patches
       real(r8), allocatable                 :: lat(:)                     ! Patch latitude
       real(r8), allocatable                 :: lon(:)                     ! Patch longitude
       real(r8), allocatable                 :: y(:)                       ! Analysis ensemble means of the pseudo-observation variable
@@ -44,8 +53,8 @@ MODULE MOD_DA_Type_Pseudo
 
    CONTAINS
 
-      procedure, PUBLIC                     :: read  => Type_Pseudo_read   ! Gather and broadcast selected patch observations
-      procedure, PUBLIC                     :: clear => Type_Pseudo_clear  ! Deallocate observation arrays and reset the record count
+      procedure, PUBLIC                     :: read  => pseudo_obs_read   ! Gather and broadcast selected patch observations
+      procedure, PUBLIC                     :: clear => pseudo_obs_clear  ! Deallocate observation arrays and reset the record count
 
    END type pseudo_obs_type
 
@@ -55,7 +64,22 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Pseudo_read(this, mask, y, sigma)
+   SUBROUTINE pseudo_obs_clear(this)
+
+!-----------------------------------------------------------------------------
+      class(pseudo_obs_type), intent(inout) :: this
+!-----------------------------------------------------------------------------
+      IF (allocated(this%lat  )) deallocate(this%lat  )
+      IF (allocated(this%lon  )) deallocate(this%lon  )
+      IF (allocated(this%y    )) deallocate(this%y    )
+      IF (allocated(this%sigma)) deallocate(this%sigma)
+      this%nobs = 0
+
+   END SUBROUTINE pseudo_obs_clear
+
+!-----------------------------------------------------------------------------
+
+   SUBROUTINE pseudo_obs_read(this, mask, y, sigma)
 
 !-----------------------------------------------------------------------------
       class(pseudo_obs_type), intent(inout) :: this
@@ -125,22 +149,7 @@ CONTAINS
       CALL mpi_bcast(this%y,    this%nobs, MPI_REAL8, p_address_master, p_comm_glb, p_err)
       CALL mpi_bcast(this%sigma,this%nobs, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 
-   END SUBROUTINE Type_Pseudo_read
-
-!-----------------------------------------------------------------------------
-
-   SUBROUTINE Type_Pseudo_clear(this)
-
-!-----------------------------------------------------------------------------
-      class(pseudo_obs_type), intent(inout) :: this
-!-----------------------------------------------------------------------------
-      this%nobs = 0
-      IF (allocated(this%lat  )) deallocate(this%lat  )
-      IF (allocated(this%lon  )) deallocate(this%lon  )
-      IF (allocated(this%y    )) deallocate(this%y    )
-      IF (allocated(this%sigma)) deallocate(this%sigma)
-
-   END SUBROUTINE Type_Pseudo_clear
+   END SUBROUTINE pseudo_obs_read
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Type_Pseudo

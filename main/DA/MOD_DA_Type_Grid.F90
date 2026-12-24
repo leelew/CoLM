@@ -9,9 +9,8 @@ MODULE MOD_DA_Type_Grid
 !   A grid_obs_type stores a fixed global aggregation grid, its area-weighted
 !   mapping to land patches, and per-timestep aggregated observation vectors.
 !
-!   Source-specific modules for passive microwave (PM), GNSS reflectometry
-!   (GNSS-R), and optical remote sensing (OPT) build on this type to 
-!   share storage and search logic.
+!   This type is used for passive microwave (PM), GNSS reflectometry
+!   (GNSS-R) and optical remote sensing (OPT) observations.
 !
 ! WORKFLOW:
 !   1. Init: Define a regular global grid from longitude/latitude intervals
@@ -36,14 +35,11 @@ MODULE MOD_DA_Type_Grid
 !   +--------+----------+----------------------+----------------------------+
 !   | Source | Variable | Assimilated state    | Example datasets           |
 !   +--------+----------+----------------------+----------------------------+
-!   | PM     | TB_H     | Soil moisture, soil  | SMAP L1C, FY3D MWRI,       |
-!   |        | TB_V     | temperature, snow    | AMSR-E.                    |
-!   |        |          | variables            |                            |
+!   | PM     | TB_H     | Soil moisture        | SMAP L1C, FY3D MWRI,       |
+!   |        | TB_V     | Soil temperature     | AMSR-E.                    |
 !   +--------+----------+----------------------+----------------------------+
 !   | PM     | SM       | Soil moisture        | SMAP L2 SM, SMOS L2 SM,    |
 !   |        |          |                      | AMSR2 SM                   |
-!   +--------+----------+----------------------+----------------------------+
-!   | GNSS   | DDM      | Soil moisture        | FY3E, CYGNSS               |
 !   +--------+----------+----------------------+----------------------------+
 !   | OPT    | fSCA     | Snow depth           | MODIS, VIIRS, FY3F         |
 !   +--------+----------+----------------------+----------------------------+
@@ -78,7 +74,7 @@ MODULE MOD_DA_Type_Grid
       integer                               :: nobs                     ! Number of occupied cells in the current time window
       real(r8), allocatable                 :: lat(:)                   ! Latitude of each occupied cell center [deg]
       real(r8), allocatable                 :: lon(:)                   ! Longitude of each occupied cell center [deg]
-      real(r8), allocatable                 :: time(:)                  ! Mean observation time [s since begin of UTC day]
+      real(r8), allocatable                 :: time(:)                  ! Seconds since 00:00 UTC of the file date
       real(r8), allocatable                 :: y(:)                     ! Observed value
       real(r8), allocatable                 :: sigma(:)                 ! Observation error standard deviation
       real(r8), allocatable                 :: theta(:)                 ! Incidence angle for each obs point [rad]
@@ -148,8 +144,8 @@ CONTAINS
       integer,              intent(in)      :: idate(3)
       real(r8),             intent(in)      :: deltim
 
+      integer                               :: i                        
       integer                               :: sdate(3)                 ! Timestep start time adjusted to the beginning of step
-      integer                               :: i                        ! Observation index
       integer                               :: month, mday, hour        ! Calendar month, day of month, and UTC hour
       character(len=4)                      :: yearstr                  ! YYYY string for file name
       character(len=2)                      :: monthstr                 ! MM string for file name
@@ -196,7 +192,7 @@ CONTAINS
          allocate(valid(size(time)))
          valid = time >= sdate(3)          .and.  &
             time <  sdate(3) + deltim      .and.  &
-            lat  >= DEF_domain%edges      .and.  &
+            lat  >= DEF_domain%edges       .and.  &
             lat  <= DEF_domain%edgen
          DO i = 1, size(lon)
             valid(i) = valid(i) .and. lon_between_floor(lon(i),DEF_domain%edgew,DEF_domain%edgee)
