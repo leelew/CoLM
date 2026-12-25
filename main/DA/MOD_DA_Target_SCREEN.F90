@@ -96,9 +96,9 @@ CONTAINS
 !-----------------------------------------------------------------------------
       CALL this%clear()
       this%cfgs = configs
-      this%dres = DEF_DA_ASSIM_TQ_DRES
-      this%locr = DEF_DA_ASSIM_TQ_LOCR
-      this%infl = DEF_DA_ASSIM_TQ_INFL
+      this%dres = DEF_DA_ASSIM_SCREEN_DRES
+      this%locr = DEF_DA_ASSIM_SCREEN_LOCR
+      this%infl = DEF_DA_ASSIM_SCREEN_INFL
 
       site_mask = configs%source_name == 'SITE'
       nsite = count(site_mask)
