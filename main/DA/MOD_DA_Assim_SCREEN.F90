@@ -75,7 +75,7 @@ CONTAINS
       integer                               :: np, nobs_p
       real(r8), allocatable                 :: y_p(:), hx_p(:,:), r_p(:)
       real(r8)                              :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)
-      real(r8)                              :: state_a(DEF_DA_ENS_NUM)
+      real(r8)                              :: state_f(DEF_DA_ENS_NUM), state_a(DEF_DA_ENS_NUM)
       real(r8)                              :: tc(DEF_DA_ENS_NUM), e(DEF_DA_ENS_NUM)
 !-----------------------------------------------------------------------------
       ! Prepare both observation operators from the same forecast.

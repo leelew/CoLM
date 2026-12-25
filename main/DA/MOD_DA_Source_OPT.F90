@@ -123,7 +123,7 @@ CONTAINS
       integer, allocatable                :: iloc(:)
       integer, allocatable                :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
-      integer                             :: ib, jb, il, jl
+      integer                             :: ib, jb, il, jl, iens, iobs, np
       integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
 !-----------------------------------------------------------------------------
       CALL this%clear()
