@@ -4,8 +4,11 @@
 MODULE MOD_DA_Operator_Const
 !-----------------------------------------------------------------------
 ! DESCRIPTION:
-!   1. Define constants (do not rely on satellite parameters) used in EM.
-!   2. Define parameters (IGBP) used in EM.
+!   Defines the electromagnetic-model constants and land-cover parameters
+!   used by the microwave emission operator. 
+!
+! NOTES:
+!   Land-cover parameters are defined only for IGBP land-cover types.
 !
 ! REFERENCES:
 !   [1] Wigneron, J.-P., Kerr, Y. H., Waldteufel, P., Saleh, K.,
@@ -14,7 +17,8 @@ MODULE MOD_DA_Operator_Const
 !       Hornbuckle, B., Mätzler, C., Pellarin, T., & Schwank, M. (2007).
 !       L-band microwave emission of the biosphere (L-MEB) model:
 !       Description and calibration against experimental data sets over
-!       crop fields. Remote Sensing of Environment, 107(4), 639-655.
+!       crop fields. 
+!       Remote Sensing of Environment, 107(4), 639-655.
 !       https://doi.org/10.1016/j.rse.2006.10.014
 !
 !   [2] Wigneron, J.-P., Jackson, T. J., O'Neill, P., De Lannoy, G., de
@@ -24,8 +28,8 @@ MODULE MOD_DA_Operator_Const
 !       R., Lawrence, H., ... Kerr, Y. (2017). Modelling the passive
 !       microwave signature from land surfaces: A review of recent
 !       results and application to the L-band SMOS & SMAP soil moisture
-!       retrieval algorithms. Remote Sensing of Environment, 192,
-!       238-262.
+!       retrieval algorithms. 
+!       Remote Sensing of Environment, 192, 238-262.
 !       https://doi.org/10.1016/j.rse.2017.01.024
 !
 ! HISTORY:
@@ -68,7 +72,7 @@ MODULE MOD_DA_Operator_Const
    !16  Barren
    !17  Water Bodies
 
-   ! Empirical parameters to account for the dependence of optical depth on incidence angle [1]
+   ! The dependence of optical depth on incidence angle [1]
    real(r8), parameter, dimension(N_land_classification) :: tth &
       = (/0.80, 1.00, 0.80, 0.49, 0.49, &
       1.00, 1.00, 1.00, 1.00, 1.00,  &

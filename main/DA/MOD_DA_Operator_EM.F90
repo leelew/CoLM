@@ -4,16 +4,20 @@
 MODULE MOD_DA_Operator_EM
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
-!   Microwave emission model adapted from the Community Microwave Emission
-!   Modelling Platform (CMEM) v6.1. Simulates horizontally and vertically
-!   polarized top-of-atmosphere brightness temperatures from land surface
-!   states, microwave frequency, and incidence angle.
-!   The surface layers follow soil -> snow -> vegetation, with no burial
-!   branch. This configuration targets thin snow and low vegetation.
+!   This microwave emission model is adapted from the Community Microwave
+!   Emission Modelling Platform (CMEM) v6.1 and simulates horizontally and
+!   vertically polarized top-of-atmosphere brightness temperatures from land
+!   surface states, microwave frequency, and incidence angle. Its surface
+!   emission follows a soil -> snow -> vegetation column with no burial
+!   branch.
 !
-! CONVENTION:
-!   Complex permittivities use negative imaginary parts and literature
-!   formulas using positive imaginary parts are complex-conjugated.
+! NOTES:
+!   Because of the characteristics of the microwave frequency band used by
+!   this model, the emission operator can be used for assimilation only
+!   under thin-snow and low-vegetation conditions.
+!
+!   Complex permittivities use negative imaginary parts. Literature formulas
+!   using positive imaginary parts are complex-conjugated.
 !
 ! REFERENCES:
 !   [1] Ulaby, F. T., Moore, R. K., & Fung, A. K. (1986). Microwave remote
