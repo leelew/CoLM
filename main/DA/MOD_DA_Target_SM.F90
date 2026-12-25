@@ -19,10 +19,9 @@ MODULE MOD_DA_Target_SM
 !      configurations and spatial mappings for subsequent forward calls.
 !
 ! SUPPORTED:
-!   PM_TB:
-!      Passive microwave brightness temperatures (TB_H / TB_V).
-!   PM_SM:
-!      Passive microwave retrieved soil moisture products (SM).
+!   PM:
+!      Passive microwave brightness temperatures (TB_H / TB_V) and
+!      retrieved soil moisture.
 !   ANATQ:
 !      Patch-based pseudo-observations derived from 2 m temperature and
 !      relative humidity analyses (T2M / RH2M).
@@ -67,12 +66,12 @@ MODULE MOD_DA_Target_SM
 
    CONTAINS
 
-      procedure                           :: init       => SM_init     ! Configure enabled sources and assimilation parameters
-      procedure                           :: forward    => SM_forward  ! Compute model- and observation-space H(x) from enabled sources
-      procedure                           :: save       => SM_save     ! Copy PM patch H(x) into forecast or analysis diagnostics
-      procedure                           :: clear      => SM_clear    ! Deallocate combined records and clear source observations
-      procedure                           :: concat     => SM_concat   ! Combine enabled sources in matching y, hx_obs and sigma order
-      procedure                           :: prepare    => SM_prepare  ! Prepare 'data package' used for data assimilation at each patch
+      procedure                           :: init       => SM_init     
+      procedure                           :: forward    => SM_forward  
+      procedure                           :: save       => SM_save     
+      procedure                           :: clear      => SM_clear    
+      procedure                           :: concat     => SM_concat   
+      procedure                           :: prepare    => SM_prepare  
 
    END type SM_type
 
@@ -98,43 +97,28 @@ CONTAINS
       class(SM_type),       intent(inout) :: this
       type(SM_config_type), intent(in)    :: configs(:)
 
-      integer                             :: i, ipm, npm
+      integer                             :: npm
       type(PM_config_type), allocatable   :: pm_configs(:)
+      logical, allocatable                :: pm_mask(:)
 !-----------------------------------------------------------------------------
       CALL this%clear()
-      this%use_pm = .false.
-      this%use_anatq = .false.
-
-      allocate(this%cfgs(size(configs)))
       this%cfgs = configs
       this%dres = DEF_DA_ASSIM_SM_DRES
       this%locr = DEF_DA_ASSIM_SM_LOCR
       this%infl = DEF_DA_ASSIM_SM_INFL
 
-      ! Initialize passive microwave observation streams.
-      npm = count(configs%source_name == 'PM')
-      IF (npm > 0) THEN
-         this%use_pm = .true.
-         allocate(pm_configs(npm))
+      pm_mask = configs%source_name == 'PM'
+      npm = count(pm_mask)
+      this%use_pm = npm > 0
+      allocate(pm_configs(npm))
+      pm_configs%source_name = pack(configs%source_name, pm_mask)
+      pm_configs%sensor_name = pack(configs%sensor_name, pm_mask)
+      pm_configs%var_name    = pack(configs%var_name, pm_mask)
+      pm_configs%fghz        = pack(configs%fghz, pm_mask)
+      pm_configs%istream     = pack(configs%istream, pm_mask)
+      CALL this%pm%init(pm_configs)
+      deallocate(pm_configs)
 
-         ipm = 0
-         DO i = 1, size(configs)
-            IF (trim(configs(i)%source_name) == 'PM') THEN
-               ipm = ipm + 1
-               pm_configs(ipm)%source_name = configs(i)%source_name
-               pm_configs(ipm)%sensor_name = configs(i)%sensor_name
-               pm_configs(ipm)%var_name    = configs(i)%var_name
-               pm_configs(ipm)%fghz        = configs(i)%fghz
-               pm_configs(ipm)%istream     = configs(i)%istream
-            ENDIF
-         ENDDO
-
-         CALL this%pm%init(pm_configs)
-
-         deallocate(pm_configs)
-      ENDIF
-
-      ! Enable temperature and humidity analysis pseudo-observations.
       this%use_anatq = any(configs%source_name == 'ANATQ')
 
    END SUBROUTINE SM_init
@@ -168,15 +152,13 @@ CONTAINS
       integer                             :: n
       integer                             :: offset
 !-----------------------------------------------------------------------------
-      this%nobs = 0
       IF (allocated(this%lat   )) deallocate(this%lat   )
       IF (allocated(this%lon   )) deallocate(this%lon   )
       IF (allocated(this%y     )) deallocate(this%y     )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (allocated(this%sigma )) deallocate(this%sigma )
 
-      IF (this%use_pm) this%nobs = this%nobs + this%pm%nobs
-      IF (this%use_anatq) this%nobs = this%nobs + this%anatq%nobs
+      this%nobs = this%pm%nobs + this%anatq%nobs
       IF (this%nobs == 0) RETURN
 
       allocate(this%lat(this%nobs))
@@ -186,29 +168,23 @@ CONTAINS
       allocate(this%sigma(this%nobs))
 
       offset = 0
-
-      IF (this%use_pm) THEN
+      IF (this%pm%nobs > 0) THEN
          n = this%pm%nobs
-         IF (n > 0) THEN
-            this%lat(offset+1:offset+n) = this%pm%lat
-            this%lon(offset+1:offset+n) = this%pm%lon
-            this%y(offset+1:offset+n) = this%pm%y
-            this%hx_obs(offset+1:offset+n,:) = this%pm%hx_obs
-            this%sigma(offset+1:offset+n) = this%pm%sigma
-            offset = offset + n
-         ENDIF
+         this%lat(offset+1:offset+n) = this%pm%lat
+         this%lon(offset+1:offset+n) = this%pm%lon
+         this%y(offset+1:offset+n) = this%pm%y
+         this%hx_obs(offset+1:offset+n,:) = this%pm%hx_obs
+         this%sigma(offset+1:offset+n) = this%pm%sigma
+         offset = offset + n
       ENDIF
-
-      IF (this%use_anatq) THEN
+      IF (this%anatq%nobs > 0) THEN
          n = this%anatq%nobs
-         IF (n > 0) THEN
-            this%lat(offset+1:offset+n) = this%anatq%lat
-            this%lon(offset+1:offset+n) = this%anatq%lon
-            this%y(offset+1:offset+n) = this%anatq%y
-            this%hx_obs(offset+1:offset+n,:) = this%anatq%hx_obs
-            this%sigma(offset+1:offset+n) = this%anatq%sigma
-            offset = offset + n
-         ENDIF
+         this%lat(offset+1:offset+n) = this%anatq%lat
+         this%lon(offset+1:offset+n) = this%anatq%lon
+         this%y(offset+1:offset+n) = this%anatq%y
+         this%hx_obs(offset+1:offset+n,:) = this%anatq%hx_obs
+         this%sigma(offset+1:offset+n) = this%anatq%sigma
+         offset = offset + n
       ENDIF
 
    END SUBROUTINE SM_concat
@@ -236,8 +212,7 @@ CONTAINS
       class(SM_type), intent(in)          :: this
       logical,        intent(in)          :: is_analysis
 
-      integer                             :: istream, is, ipm, np, iens
-      logical                             :: valid_hx
+      integer                             :: istream, is, ipm
 !-----------------------------------------------------------------------------
       IF (.not. p_is_worker .or. numpatch == 0) RETURN
 
@@ -253,36 +228,24 @@ CONTAINS
          ENDIF
       ENDDO
 
-      ipm = 0
-      DO istream = 1, size(this%cfgs)
-         IF (trim(this%cfgs(istream)%source_name) == 'PM') THEN
-            ipm = ipm + 1
-            is = this%cfgs(istream)%istream
-            IF (this%pm%sensors(ipm)%y%nobs == 0) CYCLE
+      DO ipm = 1, this%pm%nsensor
+         is = this%pm%cfgs(ipm)%istream
+         IF (this%pm%sensors(ipm)%y%nobs == 0) CYCLE
 
+         ASSOCIATE (hx => this%pm%sensors(ipm)%hx_model)
+            hx_ol(is,:) = hx(0,:)
             IF (is_analysis) THEN
-               DO np = 1, numpatch
-                  valid_hx = all(this%pm%sensors(ipm)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
-                  DO iens = 1, DEF_DA_ENS_NUM
-                     hx_a_ens(is,iens,np) = this%pm%sensors(ipm)%hx_model(iens,np)
-                  ENDDO
-                  IF (valid_hx) hx_a(is,np) = &
-                     sum(this%pm%sensors(ipm)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-               ENDDO
-            ELSE
-               DO np = 1, numpatch
-                  hx_ol(is,np) = this%pm%sensors(ipm)%hx_model(0,np)
-                  IF (.not. DEF_DA) CYCLE
-                  valid_hx = all(this%pm%sensors(ipm)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
-                  DO iens = 1, DEF_DA_ENS_NUM
-                     hx_f_ens(is,iens,np) = this%pm%sensors(ipm)%hx_model(iens,np)
-                  ENDDO
-                  IF (valid_hx) hx_f(is,np) = &
-                     sum(this%pm%sensors(ipm)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-               ENDDO
+               hx_a_ens(is,:,:) = hx(1:DEF_DA_ENS_NUM,:)
+               WHERE (all(hx(1:DEF_DA_ENS_NUM,:) /= spval, dim=1))
+                  hx_a(is,:) = sum(hx(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
+               ENDWHERE
+            ELSEIF (DEF_DA) THEN
+               hx_f_ens(is,:,:) = hx(1:DEF_DA_ENS_NUM,:)
+               WHERE (all(hx(1:DEF_DA_ENS_NUM,:) /= spval, dim=1))
+                  hx_f(is,:) = sum(hx(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
+               ENDWHERE
             ENDIF
-
-         ENDIF
+         END ASSOCIATE
       ENDDO
 
    END SUBROUTINE SM_save
@@ -308,7 +271,6 @@ CONTAINS
       lat_p = patchlatr(np)*180.0_r8/pi
       lon_p = patchlonr(np)*180.0_r8/pi
 
-      ! All source records are globally available before this local search.
       allocate(valid(this%nobs))
       valid = .false.
       DO iobs = 1, this%nobs
@@ -331,7 +293,6 @@ CONTAINS
       lat = pack(this%lat, valid)
       lon = pack(this%lon, valid)
 
-      ! Convert the error standard deviation to variance, then inflate R.
       hav = sin((lat*pi/180.0_r8 - patchlatr(np))/2.0_r8)**2 + &
          cos(lat*pi/180.0_r8)*cos(patchlatr(np))* &
          sin((lon*pi/180.0_r8 - patchlonr(np))/2.0_r8)**2

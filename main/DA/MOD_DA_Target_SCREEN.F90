@@ -7,18 +7,19 @@ MODULE MOD_DA_Target_SCREEN
 !   Observation handling for 2 m temperature and humidity data assimilation.
 !
 ! WORKFLOW:
-!   1. Init: Configure SITE observation streams and initialize the source
+!   1. Init: Group stream configurations by source and initialize the source
 !      module. Store observation search and localization parameters.
-!   2. Forward: Call SITE to read observations and compute matching H(x).
-!      For assimilation, SITE combines records from all configured streams.
+!   2. Forward: Call enabled sources to prepare observations and H(x), then
+!      concatenate observations, error standard deviations, locations, and
+!      matching ensemble H(x) in a consistent record order.
 !   3. Prepare: Select nearby valid observations for each target patch and
 !      convert error standard deviations to localized variances for LETKF.
 !   4. Save: Copy SITE model-space H(x) into the shared diagnostic arrays.
-!   5. Clear: Release current observations, local mappings, and H(x), retaining
-!      source configurations for subsequent forward calls.
+!   5. Clear: Release current observations and H(x), retaining source
+!      configurations for subsequent forward calls.
 !
 ! SUPPORTED:
-!   SITE_T2M & RH2M:
+!   SITE:
 !      Station observations of 2 m temperature (2MT) and relative humidity
 !      (2MRH), such as SYNOP records.
 !
@@ -42,19 +43,29 @@ MODULE MOD_DA_Target_SCREEN
 
       type(SCREEN_config_type), allocatable :: cfgs(:)                           ! Observation stream configurations
 
+      logical                               :: use_site = .false.                 ! Include site observations
+
       real(r8)                              :: dres                              ! Observation search half-width [degrees]
       real(r8)                              :: locr                              ! Gaussian localization length scale [km]
       real(r8)                              :: infl                              ! Ensemble covariance inflation factor [-]
 
-      type(SITE_set_type)                 :: site                            ! Station observations and ensemble H(x)
+      type(SITE_set_type)                   :: site                              ! Station observations and ensemble H(x)
+
+      integer                               :: nobs = 0                          ! Total number of observations
+      real(r8), allocatable                 :: lat(:)                            ! Observation latitudes [deg]
+      real(r8), allocatable                 :: lon(:)                            ! Observation longitudes [deg]
+      real(r8), allocatable                 :: y(:)                              ! Observed values
+      real(r8), allocatable                 :: hx_obs(:,:)                       ! Observation-space ensemble H(x)
+      real(r8), allocatable                 :: sigma(:)                          ! Observation error standard deviations
 
    CONTAINS
 
-      procedure                             :: init       => SCREEN_init    ! Configure sources and assimilation parameters
-      procedure                             :: forward    => SCREEN_forward ! Compute model- and observation-space H(x) from enabled sources
-      procedure                             :: save       => SCREEN_save    ! Copy model-space H(x) into shared diagnostics
-      procedure                             :: clear      => SCREEN_clear   ! Clear time-step data while retaining configurations
-      procedure                             :: prepare    => SCREEN_prepare ! Select nearby observations and localize error variances
+      procedure                             :: init       => SCREEN_init
+      procedure                             :: forward    => SCREEN_forward
+      procedure                             :: save       => SCREEN_save
+      procedure                             :: clear      => SCREEN_clear
+      procedure                             :: concat     => SCREEN_concat
+      procedure                             :: prepare    => SCREEN_prepare
 
    END type SCREEN_type
 
@@ -79,21 +90,77 @@ CONTAINS
       class(SCREEN_type), intent(inout)     :: this
       type(SCREEN_config_type), intent(in)  :: configs(:)
 
-      type(SITE_config_type), allocatable :: site_configs(:)
+      integer                               :: nsite
+      type(SITE_config_type), allocatable   :: site_configs(:)
+      logical, allocatable                  :: site_mask(:)
 !-----------------------------------------------------------------------------
-      this%cfgs = pack(configs, configs%source_name == 'SITE')
+      CALL this%clear()
+      this%cfgs = configs
       this%dres = DEF_DA_ASSIM_TQ_DRES
       this%locr = DEF_DA_ASSIM_TQ_LOCR
       this%infl = DEF_DA_ASSIM_TQ_INFL
 
-      ! Configure the station source for site streams.
-      allocate(site_configs(size(this%cfgs)))
-      site_configs%source_name = this%cfgs%source_name
-      site_configs%sensor_name = this%cfgs%sensor_name
-      site_configs%var_name    = this%cfgs%var_name
+      site_mask = configs%source_name == 'SITE'
+      nsite = count(site_mask)
+      this%use_site = nsite > 0
+
+      allocate(site_configs(nsite))
+      site_configs%source_name = pack(configs%source_name, site_mask)
+      site_configs%sensor_name = pack(configs%sensor_name, site_mask)
+      site_configs%var_name    = pack(configs%var_name, site_mask)
+      site_configs%istream     = pack(configs%istream, site_mask)
       CALL this%site%init(site_configs)
+      deallocate(site_configs)
 
    END SUBROUTINE SCREEN_init
+
+!-----------------------------------------------------------------------------
+
+   SUBROUTINE SCREEN_clear(this)
+
+!-----------------------------------------------------------------------------
+      class(SCREEN_type), intent(inout)     :: this
+!-----------------------------------------------------------------------------
+      this%nobs = 0
+      IF (allocated(this%lat   )) deallocate(this%lat   )
+      IF (allocated(this%lon   )) deallocate(this%lon   )
+      IF (allocated(this%y     )) deallocate(this%y     )
+      IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
+      IF (allocated(this%sigma )) deallocate(this%sigma )
+
+      CALL this%site%clear()
+
+   END SUBROUTINE SCREEN_clear
+
+!-----------------------------------------------------------------------------
+
+   SUBROUTINE SCREEN_concat(this)
+
+!-----------------------------------------------------------------------------
+      class(SCREEN_type), intent(inout)     :: this
+!-----------------------------------------------------------------------------
+      IF (allocated(this%lat   )) deallocate(this%lat   )
+      IF (allocated(this%lon   )) deallocate(this%lon   )
+      IF (allocated(this%y     )) deallocate(this%y     )
+      IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
+      IF (allocated(this%sigma )) deallocate(this%sigma )
+
+      this%nobs = this%site%nobs
+      IF (this%nobs == 0) RETURN
+
+      allocate(this%lat(this%nobs))
+      allocate(this%lon(this%nobs))
+      allocate(this%y(this%nobs))
+      allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
+      allocate(this%sigma(this%nobs))
+
+      this%lat(:) = this%site%lat
+      this%lon(:) = this%site%lon
+      this%y(:) = this%site%y
+      this%hx_obs(:,:) = this%site%hx_obs
+      this%sigma(:) = this%site%sigma
+
+   END SUBROUTINE SCREEN_concat
 
 !-----------------------------------------------------------------------------
 
@@ -104,20 +171,10 @@ CONTAINS
       integer, intent(in)                   :: idate(3)
       real(r8), intent(in)                  :: deltim
 !-----------------------------------------------------------------------------
-      CALL this%site%forward(idate, deltim)
+      IF (this%use_site) CALL this%site%forward(idate, deltim)
+      CALL this%concat()
 
    END SUBROUTINE SCREEN_forward
-
-!-----------------------------------------------------------------------------
-
-   SUBROUTINE SCREEN_clear(this)
-
-!-----------------------------------------------------------------------------
-      class(SCREEN_type), intent(inout)     :: this
-!-----------------------------------------------------------------------------
-      CALL this%site%clear()
-
-   END SUBROUTINE SCREEN_clear
 
 !-----------------------------------------------------------------------------
 
@@ -127,15 +184,12 @@ CONTAINS
       class(SCREEN_type), intent(in)        :: this
       logical, intent(in)                   :: is_analysis
 
-      integer                               :: i
-      integer                               :: is
-      integer                               :: np
-      logical                               :: valid_hx
+      integer                               :: istream, is, isite
 !-----------------------------------------------------------------------------
       IF (.not. p_is_worker .or. numpatch == 0) RETURN
 
-      DO i = 1, this%site%nsensor
-         is = this%cfgs(i)%istream
+      DO istream = 1, size(this%cfgs)
+         is = this%cfgs(istream)%istream
          IF (is_analysis) THEN
             hx_a_ens(is,:,:) = spval
             hx_a(is,:) = spval
@@ -144,26 +198,26 @@ CONTAINS
             hx_f_ens(is,:,:) = spval
             hx_f(is,:) = spval
          ENDIF
+      ENDDO
 
-         IF (this%site%sensors(i)%y%nobs == 0) CYCLE
+      DO isite = 1, this%site%nsensor
+         is = this%site%cfgs(isite)%istream
+         IF (this%site%sensors(isite)%y%nobs == 0) CYCLE
 
-         DO np = 1, numpatch
-            IF (.not. DEF_DA) THEN
-               hx_ol(is,np) = this%site%sensors(i)%hx_model(0,np)
-               CYCLE
-            ENDIF
-            valid_hx = all(this%site%sensors(i)%hx_model(1:DEF_DA_ENS_NUM,np) /= spval)
+         ASSOCIATE (hx => this%site%sensors(isite)%hx_model)
+            hx_ol(is,:) = hx(0,:)
             IF (is_analysis) THEN
-               hx_a_ens(is,1:DEF_DA_ENS_NUM,np) = this%site%sensors(i)%hx_model(1:DEF_DA_ENS_NUM,np)
-               IF (valid_hx) hx_a(is,np) = &
-                  sum(this%site%sensors(i)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
-            ELSE
-               hx_ol(is,np) = this%site%sensors(i)%hx_model(0,np)
-               hx_f_ens(is,1:DEF_DA_ENS_NUM,np) = this%site%sensors(i)%hx_model(1:DEF_DA_ENS_NUM,np)
-               IF (valid_hx) hx_f(is,np) = &
-                  sum(this%site%sensors(i)%hx_model(1:DEF_DA_ENS_NUM,np)) / DEF_DA_ENS_NUM
+               hx_a_ens(is,:,:) = hx(1:DEF_DA_ENS_NUM,:)
+               WHERE (all(hx(1:DEF_DA_ENS_NUM,:) /= spval, dim=1))
+                  hx_a(is,:) = sum(hx(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
+               ENDWHERE
+            ELSEIF (DEF_DA) THEN
+               hx_f_ens(is,:,:) = hx(1:DEF_DA_ENS_NUM,:)
+               WHERE (all(hx(1:DEF_DA_ENS_NUM,:) /= spval, dim=1))
+                  hx_f(is,:) = sum(hx(1:DEF_DA_ENS_NUM,:), dim=1) / DEF_DA_ENS_NUM
+               ENDWHERE
             ENDIF
-         ENDDO
+         END ASSOCIATE
       ENDDO
 
    END SUBROUTINE SCREEN_save
@@ -186,33 +240,30 @@ CONTAINS
       real(r8), allocatable                 :: lat(:), lon(:), dist(:), hav(:)
 !-----------------------------------------------------------------------------
       nobs_p = 0
-      IF (this%site%nobs == 0) RETURN
       lat_p = patchlatr(np)*180.0_r8/pi
       lon_p = patchlonr(np)*180.0_r8/pi
 
-      ! All source records are globally available before this local search.
-      allocate(valid(this%site%nobs))
-      DO iobs = 1, this%site%nobs
-         dlat = abs(this%site%lat(iobs) - lat_p)
-         dlon = modulo(abs(this%site%lon(iobs) - lon_p), 360.0_r8)
+      allocate(valid(this%nobs))
+      DO iobs = 1, this%nobs
+         dlat = abs(this%lat(iobs) - lat_p)
+         dlon = modulo(abs(this%lon(iobs) - lon_p), 360.0_r8)
          IF (dlon > 180.0_r8) dlon = 360.0_r8 - dlon
          valid(iobs) = dlat < this%dres .and. dlon < this%dres .and. &
-            this%site%y(iobs) /= spval .and. all(this%site%hx_obs(iobs,:) /= spval)
+            this%y(iobs) /= spval .and. all(this%hx_obs(iobs,:) /= spval)
       ENDDO
       nobs_p = count(valid)
       IF (nobs_p == 0) RETURN
 
       allocate(y_p(nobs_p), hx_p(nobs_p,DEF_DA_ENS_NUM), r_p(nobs_p))
       allocate(lat(nobs_p), lon(nobs_p), dist(nobs_p), hav(nobs_p))
-      y_p = pack(this%site%y, valid)
+      y_p = pack(this%y, valid)
       DO iens = 1, DEF_DA_ENS_NUM
-         hx_p(:,iens) = pack(this%site%hx_obs(:,iens), valid)
+         hx_p(:,iens) = pack(this%hx_obs(:,iens), valid)
       ENDDO
-      r_p = pack(this%site%sigma, valid)
-      lat = pack(this%site%lat, valid)
-      lon = pack(this%site%lon, valid)
+      r_p = pack(this%sigma, valid)
+      lat = pack(this%lat, valid)
+      lon = pack(this%lon, valid)
 
-      ! Convert the error standard deviation to variance, then inflate R.
       hav = sin((lat*pi/180.0_r8 - patchlatr(np))/2.0_r8)**2 + &
          cos(lat*pi/180.0_r8)*cos(patchlatr(np))* &
          sin((lon*pi/180.0_r8 - patchlonr(np))/2.0_r8)**2

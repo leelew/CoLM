@@ -62,9 +62,10 @@ MODULE MOD_DA_Source_SITE
 !-----------------------------------------------------------------------------
    type :: SITE_config_type
 
-      character(len=16)                        :: source_name                       
-      character(len=32)                        :: sensor_name                       
-      character(len=16)                        :: var_name                          
+      character(len=16)                        :: source_name
+      character(len=32)                        :: sensor_name
+      character(len=16)                        :: var_name
+      integer                                  :: istream
 
    END type SITE_config_type
 
@@ -120,7 +121,7 @@ CONTAINS
       integer,          intent(in)             :: idate(3)
       real(r8),         intent(in)             :: deltim
 
-      integer                                  :: iobs, np, iens                   
+      integer                                  :: iobs, np, iens
       real(r8)                                 :: tc                              ! Air temperature [deg C]
       real(r8)                                 :: e, es                           ! Vapor and saturation vapor pressures [hPa]
       integer, allocatable                     :: owner(:)                        ! Number of workers contributing to each observation

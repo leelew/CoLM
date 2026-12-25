@@ -32,6 +32,13 @@ MODULE MOD_DA_Operator_Const
 !       Remote Sensing of Environment, 192, 238-262.
 !       https://doi.org/10.1016/j.rse.2017.01.024
 !
+!   [3] Drusch, M., Holmes, T., de Rosnay, P., & Balsamo, G. (2009).
+!       Comparing ERA-40-based L-band brightness temperatures with Skylab
+!       observations: A calibration/validation study using the Community
+!       Microwave Emission Model. 
+!       Journal of Hydrometeorology, 10(1), 213-225.
+!       https://doi.org/10.1175/2008JHM964.1
+!
 ! HISTORY:
 !   Lu Li, 12/2024: Initial version
 !   Lu Li, Zhilong Fan, 11/2026: DA v1.0
@@ -103,7 +110,7 @@ MODULE MOD_DA_Operator_Const
       0.020, 0.170, 0.190, 0.220, 0.000, &
       0.020, 0.000/)
 
-   ! b parameters for Wigneron vegetation model 
+   ! b parameters for Wigneron vegetation model (Table 3 in [3])
    real(r8), parameter, dimension(N_land_classification) :: b1 &
       = (/0.2600, 0.2260, 0.2600, 0.2260, 0.2260, &
       0.0375, 0.0375, 0.0375, 0.0375, 0.0375, &
