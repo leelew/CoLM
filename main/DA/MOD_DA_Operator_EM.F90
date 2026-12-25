@@ -25,8 +25,8 @@ MODULE MOD_DA_Operator_EM
 !       Artech House, Norwood, MA.
 !
 !   [2] Klein, L. A., & Swift, C. T. (1977). An improved model for the
-!       dielectric constant of sea water at microwave frequencies. IEEE
-!       Transactions on Antennas and Propagation, 25(1), 104-111.
+!       dielectric constant of sea water at microwave frequencies. 
+!       IEEE Transactions on Antennas and Propagation, 25(1), 104-111.
 !       https://doi.org/10.1109/TAP.1977.1141539
 !
 !   [3] Mätzler, C. (Ed.). (2006). Thermal microwave radiation: Applications
@@ -36,36 +36,36 @@ MODULE MOD_DA_Operator_EM
 !
 !   [4] Wang, J. R., & Schmugge, T. J. (1980). An empirical model for the
 !       complex dielectric permittivity of soils as a function of water
-!       content. IEEE Transactions on Geoscience and Remote Sensing, GE-18(4),
-!       288-295.
+!       content. 
+!       IEEE Transactions on Geoscience and Remote Sensing, GE-18(4), 288-295.
 !       https://doi.org/10.1109/TGRS.1980.350304
 !
 !   [5] Dobson, M. C., Ulaby, F. T., Hallikainen, M. T., & El-Rayes, M. A.
 !       (1985). Microwave dielectric behavior of wet soil-Part II: Dielectric
-!       mixing models. IEEE Transactions on Geoscience and Remote Sensing,
-!       GE-23(1), 35-46.
+!       mixing models. 
+!       IEEE Transactions on Geoscience and Remote Sensing, GE-23(1), 35-46.
 !       https://doi.org/10.1109/TGRS.1985.289498
 !
 !   [6] Peplinski, N. R., Ulaby, F. T., & Dobson, M. C. (1995a). Dielectric
-!       properties of soils in the 0.3-1.3-GHz range. IEEE Transactions on
-!       Geoscience and Remote Sensing, 33(3), 803-807.
+!       properties of soils in the 0.3-1.3-GHz range. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 33(3), 803-807.
 !       https://doi.org/10.1109/36.387598
 !
 !   [7] Peplinski, N. R., Ulaby, F. T., & Dobson, M. C. (1995b). Corrections
-!       to "Dielectric properties of soils in the 0.3-1.3-GHz range". IEEE
-!       Transactions on Geoscience and Remote Sensing, 33(6), 1340.
+!       to "Dielectric properties of soils in the 0.3-1.3-GHz range". 
+!       IEEE Transactions on Geoscience and Remote Sensing, 33(6), 1340.
 !       https://doi.org/10.1109/TGRS.1995.477193
 !
 !   [8] Mironov, V. L., Dobson, M. C., Kaupp, V. H., Komarov, S. A., &
 !       Kleshchenko, V. N. (2004). Generalized refractive mixing dielectric
-!       model for moist soils. IEEE Transactions on Geoscience and Remote
-!       Sensing, 42(4), 773-785.
+!       model for moist soils. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 42(4), 773-785.
 !       https://doi.org/10.1109/TGRS.2003.823288
 !
 !   [9] Mironov, V. L., Kosolapova, L. G., & Fomin, S. V. (2009). Physically
 !       and mineralogically based spectroscopic dielectric model for moist
-!       soils. IEEE Transactions on Geoscience and Remote Sensing, 47(7),
-!       2059-2070.
+!       soils. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 47(7), 2059-2070.
 !       https://doi.org/10.1109/TGRS.2008.2011631
 !
 !   [10] Mironov, V. L., & Fomin, S. V. (2009). Temperature and mineralogy
@@ -76,8 +76,8 @@ MODULE MOD_DA_Operator_EM
 !   [11] Pellarin, T., Wigneron, J.-P., Calvet, J.-C., Berger, M., Douville,
 !       H., Ferrazzoli, P., Kerr, Y. H., Lopez-Baeza, E., Pulliainen, J.,
 !       Simmonds, L. P., & Waldteufel, P. (2003). Two-year global simulation
-!       of L-band brightness temperatures over land. IEEE Transactions on
-!       Geoscience and Remote Sensing, 41(9), 2135-2139.
+!       of L-band brightness temperatures over land. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 41(9), 2135-2139.
 !       https://doi.org/10.1109/TGRS.2003.815417
 !
 !   [12] Wigneron, J.-P., Kerr, Y. H., Waldteufel, P., Saleh, K., Escorihuela,
@@ -85,12 +85,12 @@ MODULE MOD_DA_Operator_EM
 !       Calvet, J.-C., Grant, J. P., Guglielmetti, M., Hornbuckle, B.,
 !       Mätzler, C., Pellarin, T., & Schwank, M. (2007). L-band microwave
 !       emission of the biosphere (L-MEB) model: Description and calibration
-!       against experimental data sets over crop fields. Remote Sensing of
-!       Environment, 107(4), 639-655.
+!       against experimental data sets over crop fields. 
+!       Remote Sensing of Environment, 107(4), 639-655.
 !       https://doi.org/10.1016/j.rse.2006.10.014
 !
-!   [13] Mätzler, C. (1998). Microwave permittivity of dry sand. IEEE
-!       Transactions on Geoscience and Remote Sensing, 36(1), 317-319.
+!   [13] Mätzler, C. (1998). Microwave permittivity of dry sand. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 36(1), 317-319.
 !       https://doi.org/10.1109/36.655342
 !
 !   [14] Wigneron, J.-P., Jackson, T. J., O'Neill, P., De Lannoy, G., de
@@ -99,28 +99,29 @@ MODULE MOD_DA_Operator_EM
 !       Royer, A., Al-Yaari, A., Al Bitar, A., Fernandez-Moran, R., Lawrence,
 !       H., ... Kerr, Y. (2017). Modelling the passive microwave signature
 !       from land surfaces: A review of recent results and application to the
-!       L-band SMOS & SMAP soil moisture retrieval algorithms. Remote Sensing
-!       of Environment, 192, 238-262.
+!       L-band SMOS & SMAP soil moisture retrieval algorithms. 
+!       Remote Sensing of Environment, 192, 238-262.
 !       https://doi.org/10.1016/j.rse.2017.01.024
 !
 !   [15] Njoku, E. G., & Kong, J.-A. (1977). Theory for passive microwave
-!       remote sensing of near-surface soil moisture. Journal of Geophysical
-!       Research, 82(20), 3108-3118.
+!       remote sensing of near-surface soil moisture. 
+!       Journal of Geophysical Research, 82(20), 3108-3118.
 !       https://doi.org/10.1029/JB082i020p03108
 !
 !   [16] Kerr, Y. H., & Njoku, E. G. (1990). A semiempirical model for
 !       interpreting microwave emission from semiarid land surfaces as seen
-!       from space. IEEE Transactions on Geoscience and Remote Sensing, 28(3),
-!       384-393.
+!       from space. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 28(3), 384-393.
 !       https://doi.org/10.1109/36.54364
 !
 !   [17] Grody, N. C., & Weng, F. (2008). Microwave emission and scattering
-!       from deserts: Theory compared with satellite measurements. IEEE
-!       Transactions on Geoscience and Remote Sensing, 46(2), 361-375.
+!       from deserts: Theory compared with satellite measurements. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 46(2), 361-375.
 !       https://doi.org/10.1109/TGRS.2007.909920
 !
 !   [18] Mätzler, C. (1987). Applications of the interaction of microwaves
-!       with the natural snow cover. Remote Sensing Reviews, 2(2), 259-387.
+!       with the natural snow cover. 
+!       Remote Sensing Reviews, 2(2), 259-387.
 !       https://doi.org/10.1080/02757258709532086
 !
 !   [19] Anderson, E. A. (1976). A point energy and mass balance model of a
@@ -133,19 +134,19 @@ MODULE MOD_DA_Operator_EM
 !
 !   [21] Wigneron, J.-P., Laguerre, L., & Kerr, Y. H. (2001). A simple
 !       parameterization of the L-band microwave emission from rough
-!       agricultural soils. IEEE Transactions on Geoscience and Remote
-!       Sensing, 39(8), 1697-1707.
+!       agricultural soils. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 39(8), 1697-1707.
 !       https://doi.org/10.1109/36.942548
 !
 !   [22] Pulliainen, J. T., Grandell, J., & Hallikainen, M. T. (1999). HUT
 !       snow emission model and its applicability to snow water equivalent
-!       retrieval. IEEE Transactions on Geoscience and Remote Sensing, 37(3),
-!       1378-1390.
+!       retrieval. 
+!       IEEE Transactions on Geoscience and Remote Sensing, 37(3), 1378-1390.
 !       https://doi.org/10.1109/36.763302
 !
 !   [23] Hallikainen, M. T., Ulaby, F. T., & Van Deventer, T. E. (1987).
-!       Extinction behavior of dry snow in the 18- to 90-GHz range. IEEE
-!       Transactions on Geoscience and Remote Sensing, GE-25(6), 737-745.
+!       Extinction behavior of dry snow in the 18- to 90-GHz range. 
+!       IEEE Transactions on Geoscience and Remote Sensing, GE-25(6), 737-745.
 !       https://doi.org/10.1109/TGRS.1987.289743
 !
 !   [24] Orfanidis, S. J. (2016). Electromagnetic waves and antennas.
@@ -187,8 +188,8 @@ CONTAINS
       tb_toa_h, tb_toa_v)
 
 !-----------------------------------------------------------------------------
-      integer, intent(in)      :: patchtype                         ! Land cover type
-      integer, intent(in)      :: patchclass                        ! Land cover class
+      integer,  intent(in)     :: patchtype                         ! Land cover type
+      integer,  intent(in)     :: patchclass                        ! Land cover class
       real(r8), intent(in)     :: dz_sno(maxsnl + 1:0)              ! Layer thickness (m)
       real(r8), intent(in)     :: forc_topo                         ! Topography [m]
       real(r8), intent(in)     :: htop                              ! Retained for caller compatibility [m]
@@ -361,7 +362,7 @@ CONTAINS
 !-----------------------------------------------------------------------------
       real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
       real(r8), intent(in)     :: theta                             ! Incidence angle [rad]
-      integer, intent(in)      :: patchclass                        ! Land cover class
+      integer,  intent(in)     :: patchclass                        ! Land cover class
       real(r8), intent(in)     :: t_soil_surf                       ! Soil temperature at surface [K]
       real(r8), intent(in)     :: t_soil_deep                       ! Soil temperature at deep layer [K]
       real(r8), intent(in)     :: vliq_soil_surf                    ! Liquid volumetric water content at surface (m3/m3)
@@ -443,8 +444,8 @@ CONTAINS
    SUBROUTINE cal_diel_ice(fghz, t_ice, eps_ice)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
-      real(r8), intent(in)     :: t_ice                             ! Ice temperature [K]
+      real(r8),    intent(in)  :: fghz                              ! Microwave frequency [GHz]
+      real(r8),    intent(in)  :: t_ice                             ! Ice temperature [K]
       complex(r8), intent(out) :: eps_ice                           ! Complex dielectric permittivity of ice
 
       real(r8)                 :: t_ice_c                           ! Ice temperature for empirical fits [degC]
@@ -477,13 +478,13 @@ CONTAINS
    SUBROUTINE cal_diel_water(fghz, vliq_soil, t_water, wf_sand, wf_clay, BD_all, sal_water, eps_water)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
-      real(r8), intent(in)     :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
-      real(r8), intent(in)     :: t_water                           ! Liquid-water temperature [K]
-      real(r8), intent(in)     :: wf_sand                           ! Sand mass fraction [0-1]
-      real(r8), intent(in)     :: wf_clay                           ! Clay mass fraction [0-1]
-      real(r8), intent(in)     :: BD_all                            ! Dry soil bulk density [kg/m3]
-      real(r8), intent(in)     :: sal_water                         ! Water salt mass fraction [g/kg]
+      real(r8),    intent(in)  :: fghz                              ! Microwave frequency [GHz]
+      real(r8),    intent(in)  :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
+      real(r8),    intent(in)  :: t_water                           ! Liquid-water temperature [K]
+      real(r8),    intent(in)  :: wf_sand                           ! Sand mass fraction [0-1]
+      real(r8),    intent(in)  :: wf_clay                           ! Clay mass fraction [0-1]
+      real(r8),    intent(in)  :: BD_all                            ! Dry soil bulk density [kg/m3]
+      real(r8),    intent(in)  :: sal_water                         ! Water salt mass fraction [g/kg]
       complex(r8), intent(out) :: eps_water                         ! Dielectric constant of soil water
 
       real(r8)                 :: sigma_water                       ! Ionic conductivity (S/m)
@@ -528,13 +529,13 @@ CONTAINS
    SUBROUTINE cal_diel_soil_D85(fghz, t_soil, vliq_soil, wf_sand, wf_clay, BD_all, sal_soil, eps_soil)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
-      real(r8), intent(in)     :: t_soil                            ! Soil temperature [K]
-      real(r8), intent(in)     :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
-      real(r8), intent(in)     :: wf_sand                           ! Sand mass fraction [0-1]
-      real(r8), intent(in)     :: wf_clay                           ! Clay mass fraction [0-1]
-      real(r8), intent(in)     :: BD_all                            ! Dry soil bulk density [kg/m3]
-      real(r8), intent(in)     :: sal_soil                          ! Soil-water salt mass fraction [g/kg]
+      real(r8),    intent(in)  :: fghz                              ! Microwave frequency [GHz]
+      real(r8),    intent(in)  :: t_soil                            ! Soil temperature [K]
+      real(r8),    intent(in)  :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
+      real(r8),    intent(in)  :: wf_sand                           ! Sand mass fraction [0-1]
+      real(r8),    intent(in)  :: wf_clay                           ! Clay mass fraction [0-1]
+      real(r8),    intent(in)  :: BD_all                            ! Dry soil bulk density [kg/m3]
+      real(r8),    intent(in)  :: sal_soil                          ! Soil-water salt mass fraction [g/kg]
       complex(r8), intent(out) :: eps_soil                          ! Complex moist-soil relative permittivity [-]
 
       complex(r8)              :: eps_water                         ! Liquid-water relative permittivity
@@ -576,9 +577,9 @@ CONTAINS
    SUBROUTINE cal_diel_soil_M04(fghz, vliq_soil, wf_clay, eps_soil)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
-      real(r8), intent(in)     :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
-      real(r8), intent(in)     :: wf_clay                           ! Clay mass fraction [0-1]
+      real(r8),    intent(in)  :: fghz                              ! Microwave frequency [GHz]
+      real(r8),    intent(in)  :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
+      real(r8),    intent(in)  :: wf_clay                           ! Clay mass fraction [0-1]
       complex(r8), intent(out) :: eps_soil                          ! Complex moist-soil relative permittivity [-]
 
       real(r8)                 :: n_dsoil                           ! Dry-soil refractive index [-]
@@ -658,10 +659,10 @@ CONTAINS
    SUBROUTINE cal_diel_soil_M09(fghz, vliq_soil, t_soil, wf_clay, eps_soil)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
-      real(r8), intent(in)     :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
-      real(r8), intent(in)     :: t_soil                            ! Soil temperature [K]
-      real(r8), intent(in)     :: wf_clay                           ! Clay mass fraction [0-1]
+      real(r8),    intent(in)  :: fghz                              ! Microwave frequency [GHz]
+      real(r8),    intent(in)  :: vliq_soil                         ! Liquid volumetric soil water content [m3/m3]
+      real(r8),    intent(in)  :: t_soil                            ! Soil temperature [K]
+      real(r8),    intent(in)  :: wf_clay                           ! Clay mass fraction [0-1]
       complex(r8), intent(out) :: eps_soil                          ! Complex moist-soil relative permittivity [-]
 
       real(r8)                 :: n_dsoil                           ! Dry-soil refractive index [-]
@@ -774,9 +775,9 @@ CONTAINS
    SUBROUTINE cal_smooth_refl(theta, eps_soil, r_soil_smooth)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: theta                             ! Incidence angle [rad]
+      real(r8),    intent(in)  :: theta                             ! Incidence angle [rad]
       complex(r8), intent(in)  :: eps_soil                          ! Dielectric constant of the soil
-      real(r8), intent(out)    :: r_soil_smooth(2)                  ! Reflectivities of flat surfaces for H and V polarizations
+      real(r8),    intent(out) :: r_soil_smooth(2)                  ! Reflectivities of flat surfaces for H and V polarizations
 
       complex(r8)              :: g                                 ! Parameter in Fresnel Law
 !-----------------------------------------------------------------------------
@@ -791,13 +792,13 @@ CONTAINS
    SUBROUTINE cal_rough_refl(fghz, theta, is_desert, patchclass, eps_soil, r_soil_smooth, r_soil_rough)
 
 !-----------------------------------------------------------------------------
-      real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
-      real(r8), intent(in)     :: theta                             ! Incidence angle [rad]
-      logical, intent(in)      :: is_desert                         ! Flag for desert soil
-      integer, intent(in)      :: patchclass                        ! Patch class
+      real(r8),    intent(in)  :: fghz                              ! Microwave frequency [GHz]
+      real(r8),    intent(in)  :: theta                             ! Incidence angle [rad]
+      logical,     intent(in)  :: is_desert                         ! Flag for desert soil
+      integer,     intent(in)  :: patchclass                        ! Patch class
       complex(r8), intent(in)  :: eps_soil                          ! Complex soil permittivity
-      real(r8), intent(in)     :: r_soil_smooth(2)                  ! Reflectivities of flat surfaces for H and V polarizations
-      real(r8), intent(out)    :: r_soil_rough(2)                   ! Reflectivities of rough surfaces for H and V polarizations
+      real(r8),    intent(in)  :: r_soil_smooth(2)                  ! Reflectivities of flat surfaces for H and V polarizations
+      real(r8),    intent(out) :: r_soil_rough(2)                   ! Reflectivities of rough surfaces for H and V polarizations
 
       real(r8)                 :: Q                                 ! Parameter for polarization mixing
       real(r8)                 :: hr(N_land_classification)         ! Roughness parameter
@@ -875,7 +876,7 @@ CONTAINS
 !-----------------------------------------------------------------------------
       real(r8), intent(in)     :: fghz                              ! Microwave frequency [GHz]
       real(r8), intent(in)     :: theta                             ! Incidence angle [rad]
-      integer, intent(in)      :: patchclass                        ! Land cover class
+      integer,  intent(in)     :: patchclass                        ! Land cover class
       real(r8), intent(in)     :: lai                               ! Leaf area index
       real(r8), intent(in)     :: tleaf                             ! Leaf temperature (K)
       real(r8), intent(out)    :: tb_veg(2)                         ! Brightness temperature of vegetation for H- and V- polarization

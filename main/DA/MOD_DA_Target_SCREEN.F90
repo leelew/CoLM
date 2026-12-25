@@ -20,8 +20,8 @@ MODULE MOD_DA_Target_SCREEN
 !
 ! SUPPORTED:
 !   SITE:
-!      Station observations of 2 m temperature (2MT) and relative humidity
-!      (2MRH), such as SYNOP records.
+!      Station observations of 2 m temperature (T2M) and relative humidity
+!      (RH2M), such as SYNOP records.
 !
 ! HISTORY:
 !   Lu Li, 11/2026: DA v1.0
@@ -182,7 +182,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
       class(SCREEN_type), intent(in)        :: this
-      logical, intent(in)                   :: is_analysis
+      logical,            intent(in)        :: is_analysis
 
       integer                               :: istream, is, isite
 !-----------------------------------------------------------------------------

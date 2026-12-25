@@ -116,12 +116,12 @@ CONTAINS
       real(r8),        intent(in)         :: deltim
 
       real(r8)                            :: fmelt                         ! Snow depletion curve density factor [-]
-      logical,  allocatable               :: filter(:)                     ! Valid patches for grid mapping
+      logical, allocatable                :: filter(:)                     ! Valid patches for grid mapping
       real(r8)                            :: area_obs                      ! Valid patch area in the observation cell
       type(block_data_real8_2d)           :: area_wgrid                    ! Valid patch area on the observation grid
       type(block_data_real8_3d)           :: hx_wgrid                      ! Area-weighted H(x) on the observation grid
-      integer,  allocatable               :: iloc(:)
-      integer,  allocatable               :: tmp_idx(:)
+      integer, allocatable                :: iloc(:)
+      integer, allocatable                :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
       integer                             :: ib, jb, il, jl
       integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
@@ -258,7 +258,7 @@ CONTAINS
    SUBROUTINE OPT_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(OPT_set_type),  intent(inout) :: this
+      class(OPT_set_type),   intent(inout):: this
       type(OPT_config_type), intent(in)   :: configs(:)
 
       integer                             :: i

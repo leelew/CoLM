@@ -747,7 +747,7 @@ CONTAINS
 !
 !   Otherwise, restore the open-loop trajectory for diagnostic.
 !-----------------------------------------------------------------------------
-      integer  :: np, k, snl, ib, ir
+      integer                                :: np, k, snl, ib, ir
 !-----------------------------------------------------------------------------
       IF (numpatch > 0) THEN
          CALL load_member(0)

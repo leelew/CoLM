@@ -129,14 +129,14 @@ CONTAINS
 
       type(block_data_real8_2d)           :: theta_wgrid                   ! Incidence angles on the observation grid
       type(pointer_real8_1d), allocatable :: theta_part(:)                 ! Incidence angles on patch-grid parts
-      logical,  allocatable               :: filter(:)                     ! Local patch mask used for mapping
+      logical, allocatable                :: filter(:)                     ! Local patch mask used for mapping
       real(r8)                            :: tb_part(2)                    ! Brightness temperatures of the current patch-grid intersection
       real(r8)                            :: sumarea(0:DEF_DA_ENS_NUM)     ! Valid part area for each member
       real(r8)                            :: area_obs                      ! Mapped patch area in one observation grid cell
       type(block_data_real8_2d)           :: area_wgrid                    ! Mapped patch area on obs world grid
       type(block_data_real8_3d)           :: hx_wgrid                      ! Ensemble H(x) mapped to obs world grid
-      integer,  allocatable               :: iloc(:)
-      integer,  allocatable               :: tmp_idx(:)
+      integer, allocatable                :: iloc(:)
+      integer, allocatable                :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
       integer                             :: iobs, iens, np, ipart, ipol, ib, jb, il, jl, ip
       integer                             :: ndata, isrc, smesg(2), rmesg(2)

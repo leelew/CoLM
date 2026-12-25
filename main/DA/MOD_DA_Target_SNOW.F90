@@ -14,7 +14,7 @@ MODULE MOD_DA_Target_SNOW
 !      matching ensemble H(x) in a consistent record order.
 !   3. Prepare: Select nearby valid observations for each target patch and
 !      convert error standard deviations to localized variances for LETKF.
-!   4. Save: Copy optical model-space H(x) into the shared diagnostic arrays.
+!   4. Save: Copy model-space H(x) into the shared diagnostic arrays.
 !   5. Clear: Release current observations and H(x), retaining configurations
 !      and spatial mappings for subsequent forward calls.
 !
@@ -91,7 +91,7 @@ CONTAINS
    SUBROUTINE SNOW_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(SNOW_type),      intent(inout)  :: this
+      class(SNOW_type),       intent(inout) :: this
       type(SNOW_config_type), intent(in)    :: configs(:)
 
       integer                               :: nopt, nsite

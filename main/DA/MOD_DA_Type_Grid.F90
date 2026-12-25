@@ -103,8 +103,7 @@ CONTAINS
       character(len=*),      intent(in)     :: source_name
       character(len=*),      intent(in)     :: sensor_name
       character(len=*),      intent(in)     :: var_name
-
-      real(r8),             intent(in)      :: res                      
+      real(r8),              intent(in)     :: res                      
 !-----------------------------------------------------------------------------
       this%source_name = source_name
       this%sensor_name = sensor_name
@@ -121,7 +120,7 @@ CONTAINS
    SUBROUTINE grid_obs_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(grid_obs_type),   intent(inout) :: this
+      class(grid_obs_type), intent(inout)   :: this
 !-----------------------------------------------------------------------------
       IF (allocated(this%lat  )) deallocate(this%lat  )
       IF (allocated(this%lon  )) deallocate(this%lon  )

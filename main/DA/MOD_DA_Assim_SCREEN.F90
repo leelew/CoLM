@@ -8,7 +8,7 @@ MODULE MOD_DA_Assim_SCREEN
 !
 ! WORKFLOW:
 !   1. Init: Select temperature and humidity observation streams from the
-!      namelist and initialize a Data_SCREEN collection for each analysis target.
+!      namelist and initialize a SCREEN target for each analysis target.
 !   2. Run: Analyze temperature first, then relative humidity. Update
 !      specific humidity and retain forecast and analysis fields for ANATQ.
 !   3. End: Release station data and screen-level analysis products.
@@ -28,9 +28,9 @@ MODULE MOD_DA_Assim_SCREEN
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
-   type(SCREEN_type), private          :: t2m, q2m
-   real(r8), allocatable               :: tref_ens_f(:,:),  tref_ens_a(:,:)
-   real(r8), allocatable               :: rhref_ens_f(:,:), rhref_ens_a(:,:)
+   type(SCREEN_type), private               :: t2m, q2m
+   real(r8), allocatable                    :: tref_ens_f(:,:),  tref_ens_a(:,:)
+   real(r8), allocatable                    :: rhref_ens_f(:,:), rhref_ens_a(:,:)
 
 !-----------------------------------------------------------------------------
 
@@ -55,7 +55,8 @@ CONTAINS
       CALL t2m%init(pack(configs, DEF_DA_OBS_TARGET == 'T2M'))
       CALL q2m%init(pack(configs, DEF_DA_OBS_TARGET == 'Q2M'))
 
-      ! Keep both fields for ANATQ, which selects patches by their difference.
+      deallocate(configs)
+
       IF (DEF_DA .and. p_is_worker) THEN
          allocate(tref_ens_f (0:DEF_DA_ENS_NUM,numpatch), tref_ens_a (0:DEF_DA_ENS_NUM,numpatch))
          allocate(rhref_ens_f(0:DEF_DA_ENS_NUM,numpatch), rhref_ens_a(0:DEF_DA_ENS_NUM,numpatch))
@@ -68,14 +69,14 @@ CONTAINS
    SUBROUTINE run_DA_SCREEN(idate, deltim)
 
 !-----------------------------------------------------------------------------
-      integer,  intent(in)                :: idate(3)
-      real(r8), intent(in)                :: deltim
+      integer,  intent(in)                  :: idate(3)
+      real(r8), intent(in)                  :: deltim
 
-      integer                             :: np, nobs_p
-      real(r8), allocatable               :: y_p(:), hx_p(:,:), r_p(:)
-      real(r8)                            :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)
-      real(r8)                            :: state_a(DEF_DA_ENS_NUM)
-      real(r8)                            :: tc(DEF_DA_ENS_NUM), e(DEF_DA_ENS_NUM)
+      integer                               :: np, nobs_p
+      real(r8), allocatable                 :: y_p(:), hx_p(:,:), r_p(:)
+      real(r8)                              :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)
+      real(r8)                              :: state_a(DEF_DA_ENS_NUM)
+      real(r8)                              :: tc(DEF_DA_ENS_NUM), e(DEF_DA_ENS_NUM)
 !-----------------------------------------------------------------------------
       ! Prepare both observation operators from the same forecast.
       CALL t2m%forward(idate, deltim)
@@ -85,36 +86,36 @@ CONTAINS
 
       IF (.not. DEF_DA) RETURN
 
-      ! Apply the localized LETKF updates to each soil patch.
-      IF (p_is_worker .and. numpatch > 0) THEN
+      IF (p_is_worker) THEN
          tref_ens_f  = tref_ens
          rhref_ens_f = rhref_ens
 
          DO np = 1, numpatch
-            IF (patchtype(np) /= 0) CYCLE
+            IF (patchtype(np) >= 1) CYCLE
 
-            ! Limit temperature increments to +/-20 K.
             CALL t2m%prepare(np, nobs_p, y_p, hx_p, r_p)
-            IF (nobs_p > 0 .and. all(tref_ens(1:,np) /= spval)) THEN
+            IF (nobs_p > 0) THEN
                CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, t2m%infl, trans)
-               state_a = matmul(tref_ens(1:,np), trans)
-               tref_ens(1:,np) = tref_ens(1:,np) + max(-20.0_r8, min(20.0_r8, state_a-tref_ens(1:,np)))
+               state_f = tref_ens(1:,np)
+               state_a = matmul(state_f, trans)
+               tref_ens(1:,np) = state_a
             ENDIF
 
-            ! Analyze RH independently, then convert to specific humidity at the updated temperature.
             CALL q2m%prepare(np, nobs_p, y_p, hx_p, r_p)
-            IF (nobs_p == 0 .or. any(rhref_ens(1:,np) == spval)) CYCLE
+            IF (nobs_p > 0) THEN
+               CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, q2m%infl, trans)
+               state_f = rhref_ens(1:,np)
+               state_a = matmul(state_f, trans)
+               rhref_ens(1:,np) = max(0.0_r8, min(1.0_r8, state_a))
 
-            CALL letkf(DEF_DA_ENS_NUM, nobs_p, hx_p, y_p, r_p, q2m%infl, trans)
-            state_a = matmul(rhref_ens(1:,np), trans)
-            rhref_ens(1:,np) = max(0.0_r8, min(1.0_r8, state_a))
+               tc = tref_ens(1:,np) - 273.15_r8
+               e  = rhref_ens(1:,np) * (6.112_r8*exp(17.67_r8*tc/(tc+243.5_r8)))
+               qref_ens(1:,np) = 0.622_r8*e / (forc_psrf(np)/100.0_r8-0.378_r8*e)
 
-            tc = tref_ens(1:,np) - 273.15_r8
-            e  = rhref_ens(1:,np) * (6.112_r8*exp(17.67_r8*tc/(tc+243.5_r8)))
-            qref_ens(1:,np) = 0.622_r8*e / (forc_psrf(np)/100.0_r8-0.378_r8*e)
+               deallocate(y_p, r_p, hx_p)
+            ENDIF
          ENDDO
 
-         ! Preserve the analyses for ANATQ before recomputing diagnostic RH.
          tref_ens_a  = tref_ens
          rhref_ens_a = rhref_ens
       ENDIF
@@ -133,11 +134,21 @@ CONTAINS
    SUBROUTINE end_DA_SCREEN()
 
 !-----------------------------------------------------------------------------
-      IF (allocated(t2m%cfgs)) deallocate(t2m%cfgs)
-      IF (allocated(q2m%cfgs)) deallocate(q2m%cfgs)
-      t2m%site = SITE_set_type()
-      q2m%site = SITE_set_type()
-      IF (allocated(tref_ens_f)) deallocate(tref_ens_f, tref_ens_a)
+      CALL t2m%clear()
+      CALL q2m%clear()
+      IF (allocated(t2m%cfgs        )) deallocate(t2m%cfgs        )
+      IF (allocated(q2m%cfgs        )) deallocate(q2m%cfgs        )
+      IF (allocated(t2m%site%sensors)) deallocate(t2m%site%sensors)
+      IF (allocated(q2m%site%sensors)) deallocate(q2m%site%sensors)
+      IF (allocated(t2m%site%cfgs   )) deallocate(t2m%site%cfgs   )
+      IF (allocated(q2m%site%cfgs   )) deallocate(q2m%site%cfgs   )
+
+      t2m%site%nsensor = 0
+      q2m%site%nsensor = 0
+      t2m%use_site = .false.
+      q2m%use_site = .false.
+
+      IF (allocated(tref_ens_f )) deallocate(tref_ens_f,  tref_ens_a )
       IF (allocated(rhref_ens_f)) deallocate(rhref_ens_f, rhref_ens_a)
 
    END SUBROUTINE end_DA_SCREEN

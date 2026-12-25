@@ -83,9 +83,9 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
       class(pseudo_obs_type), intent(inout) :: this
-      logical, allocatable, intent(in)      :: mask(:)                    ! Selected local patches
-      real(r8), allocatable, intent(in)     :: y(:)                       ! Analysis means on local patches
-      real(r8), intent(in)                  :: sigma                      ! Observation error standard deviation
+      logical, allocatable,   intent(in)    :: mask(:)                    ! Selected local patches
+      real(r8), allocatable,  intent(in)    :: y(:)                       ! Analysis means on local patches
+      real(r8),               intent(in)    :: sigma                      ! Observation error standard deviation
 
       integer                               :: np
       integer                               :: nlocal                     ! Number of selected patches on one worker
