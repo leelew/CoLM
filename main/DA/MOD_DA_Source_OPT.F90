@@ -1,94 +1,75 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_PM
+MODULE MOD_DA_Source_OPT
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
-!   Passive-microwave observation handling for data assimilation.
+!   Optical remote sensing observation handling for data assimilation.
 !
-!   This module defines one passive-microwave observation stream (PM_type) and
-!   a collection of streams (PM_set_type). A PM_type instance represents one
+!   This module defines one optical observation stream (OPT_type) and a
+!   collection of streams (OPT_set_type). Each stream represents one
 !   source/sensor/variable configuration and owns the observation reader,
 !   patch-space forward calculation, and mapping to observation-grid cells.
 !
 ! WORKFLOW:
-!   1. Init: Store the stream configuration and microwave frequency.
-!      Initialize GridType to read the reference grid and build the mapping.
-!   2. Forward: Read current observations through GridType when needed. Apply
-!      the selected operator to compute H(x) on model patches. For
-!      assimilation, map patch H(x) to the observation grid and extract values
-!      at the current observation locations. Gather and broadcast
-!      observation-space H(x) across all processes. For multiple streams,
-!      concatenate observations and matching H(x).
-!   3. Clear: Release current observations and H(x), retaining the stream
-!      configuration, reference grid, and spatial mapping.
+!   1. Init: configure the observation stream and build the reference grid.
+!   2. Forward: read observations, compute H(x) on patches, and map it to the
+!      observation grid.
+!   3. Clear: release current observations and H(x), retaining the configuration.
 !
 ! SUPPORTED:
-!   TB_H / TB_V: 
-!     Horizontally / vertically polarized brightness temperatures.
-!     Forward modeling uses microwave emission models
-!   SM:
-!      Retrieved soil moisture. H(x) is the mean liquid volumetric soil
-!      moisture in the upper 5 cm.
+!   fSCA:
+!      Retrieved fractional snow-covered area [0-1]. 
 !
 ! HISTORY:
-!   Lu Li, 05/2026: First implementation
-!   Lu Li, Zhilong Fan, 11/2026: DA v1.0
+!   Zhuo Wang, 11/2026: Snow observation module development and refactoring.
+!   Lu Li, 12/2026: DA v1.0
 !-----------------------------------------------------------------------------
    USE MOD_Precision
-   USE MOD_Const_Physical
-   USE MOD_DataType
-   USE MOD_Vars_TimeInvariants
-   USE MOD_Vars_1DForcing
-   USE MOD_Vars_Global
-   USE MOD_LandPatch
-   USE MOD_Block
-   USE MOD_Namelist
-   USE MOD_NetCDFSerial
    USE MOD_SPMD_Task
-   USE MOD_TimeManager
-   USE MOD_DA_Data_GridType
-   USE MOD_DA_Operator_EM
+   USE MOD_Namelist
+   USE MOD_Pixelset
+   USE MOD_Vars_Global
+   USE MOD_Vars_TimeInvariants
+   USE MOD_DA_Type_Grid
+   USE MOD_Block
    USE MOD_DA_Vars_TimeVars
-   USE MOD_DA_Vars_TimeInVars
    IMPLICIT NONE
 
 !-----------------------------------------------------------------------------
-! Passive-microwave observation derived type
+! Optical remote sensing observation derived type
 !-----------------------------------------------------------------------------
-   type :: PM_type
+   type :: OPT_type
 
-      real(r8)                            :: fghz                          ! Microwave frequency [GHz]
       real(r8), allocatable               :: hx_model(:,:)                 ! Model-space H(x) on local patches
       type(grid_obs_type)                 :: y                             ! Observations, reference grid, and patch mapping
       real(r8), allocatable               :: hx_obs(:,:)                   ! Observation-space ensemble H(x)
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => PM_init         ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => PM_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                   :: clear      => PM_clear        ! Clear current observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => OPT_init        
+      procedure, PUBLIC                   :: forward    => OPT_forward     
+      procedure, PUBLIC                   :: clear      => OPT_clear       
 
-   END type PM_type
+   END type OPT_type
 
-   type :: PM_config_type
+   type :: OPT_config_type
 
       character(len=16)                   :: source_name
       character(len=32)                   :: sensor_name
       character(len=16)                   :: var_name
-      real(r8)                            :: fghz
       integer                             :: istream
 
-   END type PM_config_type
+   END type OPT_config_type
 
 !-----------------------------------------------------------------------------
-! Collection of passive-microwave observation streams and their combined data
+! Collection of optical remote sensing observation streams and their combined data.
 !-----------------------------------------------------------------------------
-   type :: PM_set_type
+   type :: OPT_set_type
 
       integer                             :: nsensor = 0                   ! Number of configured observation streams
-      type(PM_type), allocatable          :: sensors(:)                    ! Individual observation streams
-      type(PM_config_type), allocatable   :: cfgs(:)                       ! Configuration of each observation stream
+      type(OPT_type), allocatable         :: sensors(:)                    ! Individual observation streams
+      type(OPT_config_type), allocatable  :: cfgs(:)                       ! Configuration of each observation stream
 
       integer                             :: nobs = 0                      ! Total number of observations across streams
       real(r8), allocatable               :: lat(:)                        ! Observation latitudes
@@ -99,12 +80,12 @@ MODULE MOD_DA_Data_PM
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => PM_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => PM_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => PM_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                   :: clear      => PM_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                   :: init       => OPT_set_init    
+      procedure, PUBLIC                   :: concat     => OPT_set_concat  
+      procedure, PUBLIC                   :: forward    => OPT_set_forward 
+      procedure, PUBLIC                   :: clear      => OPT_set_clear   
 
-   END type PM_set_type
+   END type OPT_set_type
 
 !-----------------------------------------------------------------------------
 
@@ -112,72 +93,46 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_init(this, source_name, sensor_name, var_name, fghz, istream)
+   SUBROUTINE OPT_init(this, source_name, sensor_name, var_name, istream)
 
 !-----------------------------------------------------------------------------
-      class(PM_type),      intent(inout)  :: this
-      character(len=*),    intent(in)     :: source_name
-      character(len=*),    intent(in)     :: sensor_name
-      character(len=*),    intent(in)     :: var_name
-      real(r8),            intent(in)     :: fghz
-      integer,             intent(in)     :: istream
+      class(OPT_type),  intent(inout)     :: this
+      character(len=*), intent(in)        :: source_name
+      character(len=*), intent(in)        :: sensor_name
+      character(len=*), intent(in)        :: var_name
+      integer,          intent(in)        :: istream
 !-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
-      this%fghz = fghz
 
-   END SUBROUTINE PM_init
-
-!-----------------------------------------------------------------------------
-
-   SUBROUTINE PM_forward(this, idate, deltim)
+   END SUBROUTINE OPT_init
 
 !-----------------------------------------------------------------------------
-      class(PM_type),     intent(inout)   :: this
-      integer,            intent(in)      :: idate(3)
-      real(r8),           intent(in)      :: deltim
 
-      type(block_data_real8_2d)           :: theta_wgrid                   ! Incidence angles on the observation grid
-      type(pointer_real8_1d), allocatable :: theta_part(:)                 ! Incidence angles on patch-grid parts
-      logical,  allocatable               :: filter(:)                     ! Local patch mask used for mapping
-      real(r8)                            :: tb_part(2)                    ! Brightness temperatures of the current patch-grid intersection
-      real(r8)                            :: sumarea(0:DEF_DA_ENS_NUM)     ! Valid part area for each member
-      real(r8)                            :: area_obs                      ! Mapped patch area in one observation grid cell
-      type(block_data_real8_2d)           :: area_wgrid                    ! Mapped patch area on obs world grid
-      type(block_data_real8_3d)           :: hx_wgrid                      ! Ensemble H(x) mapped to obs world grid
-      integer,  allocatable               :: iloc(:)
-      integer,  allocatable               :: tmp_idx(:)
+   SUBROUTINE OPT_forward(this, idate, deltim)
+
+!-----------------------------------------------------------------------------
+      class(OPT_type), intent(inout)      :: this
+      integer,         intent(in)         :: idate(3)
+      real(r8),        intent(in)         :: deltim
+
+      real(r8)                            :: fmelt                         ! Snow depletion curve density factor [-]
+      logical, allocatable                :: filter(:)                     ! Valid patches for grid mapping
+      real(r8)                            :: area_obs                      ! Valid patch area in the observation cell
+      type(block_data_real8_2d)           :: area_wgrid                    ! Valid patch area on the observation grid
+      type(block_data_real8_3d)           :: hx_wgrid                      ! Area-weighted H(x) on the observation grid
+      integer, allocatable                :: iloc(:)
+      integer, allocatable                :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
-      integer                             :: iobs, iens, np, ipart, ipol
       integer                             :: ib, jb, il, jl
       integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
-      ! Read observations
+      ! Read observations.
       CALL this%y%read(idate, deltim)
       IF (this%y%nobs == 0) RETURN
 
-      ! Map incidence angle from obs grid cells to patch-grid intersection parts.
-      IF (p_is_io) THEN
-         CALL allocate_block_data(this%y%grid, theta_wgrid)
-         CALL flush_block_data(theta_wgrid, spval)
-
-         DO iobs = 1, this%y%nobs
-            ib = this%y%grid%xblk(this%y%jj(iobs))
-            jb = this%y%grid%yblk(this%y%ii(iobs))
-            il = this%y%grid%xloc(this%y%jj(iobs))
-            jl = this%y%grid%yloc(this%y%ii(iobs))
-            IF (ib /= 0 .and. jb /= 0) THEN
-               IF (gblock%pio(ib,jb) == p_iam_glb) THEN
-                  theta_wgrid%blk(ib,jb)%val(il,jl) = this%y%theta(iobs)
-               ENDIF
-            ENDIF
-         ENDDO
-      ENDIF
-      CALL this%y%mg2p%allocate_part(theta_part)
-      CALL this%y%mg2p%grid2part(theta_wgrid, theta_part)
-
-      ! Compute part-level H(x), then area-average valid parts to patch space.
+      ! Compute patch-level H(x).
       allocate(this%hx_model(0:DEF_DA_ENS_NUM, numpatch))
       this%hx_model = spval
 
@@ -187,49 +142,16 @@ CONTAINS
 
             SELECT CASE (trim(this%y%var_name))
 !-----------------------------------------------------------------------------
-! Level-1 brightness temperature observations from passive microwave
-! radiometers.
+! Fractional snow-covered area retrieved from optical satellite observations.
 !-----------------------------------------------------------------------------
-            CASE ('TB_H', 'TB_V')
-               ipol = merge(2, 1, this%y%var_name == 'TB_V')
-               sumarea(:) = 0.0_r8
-
-               DO ipart = 1, this%y%mg2p%npart(np)
-                  IF (theta_part(np)%val(ipart) == spval) CYCLE
-
-                  DO iens = 0, DEF_DA_ENS_NUM
-                     CALL EM(                                                                         &
-                        patchtype(np), patchclass(np), dz_sno_ens(:,iens,np),                         &
-                        forc_topo(np), htop(np),                                                      &
-                        tref_ens(iens,np), t_soisno_ens(:,iens,np), tleaf_ens(iens,np),               &
-                        wliq_soisno_ens(:,iens,np), wice_soisno_ens(:,iens,np),                       &
-                        snowdp_ens(iens,np),                                                          &
-                        lai_ens(iens,np), sai_ens(iens,np),                                           &
-                        wf_clay(:,np), wf_sand(:,np), wf_silt(:,np),                                  &
-                        BD_all(:,np), porsl_ens(:,iens,np),                                           &
-                        theta_part(np)%val(ipart), this%fghz,                                         &
-                        tb_part(1), tb_part(2))
-
-                     IF (tb_part(ipol) == spval) CYCLE
-                     IF (sumarea(iens) == 0) this%hx_model(iens,np) = 0
-                     sumarea(iens) = sumarea(iens) + this%y%mg2p%areapart(np)%val(ipart)
-                     this%hx_model(iens,np) = this%hx_model(iens,np) +                                &
-                        tb_part(ipol) * this%y%mg2p%areapart(np)%val(ipart)
-                  ENDDO
-               ENDDO
-
-               WHERE (sumarea > 0.0)
-                  this%hx_model(:,np) = this%hx_model(:,np) / sumarea
-               ENDWHERE
-
-!-----------------------------------------------------------------------------
-! Retrieved soil moisture products from passive microwave observations.
-!-----------------------------------------------------------------------------
-            CASE ('SM')
+            CASE ('fSCA')
                DO iens = 0, DEF_DA_ENS_NUM
-                  IF (wliq_soisno_ens(1,iens,np) == spval) CYCLE
-                  this%hx_model(iens,np) = (wliq_soisno_ens(1,iens,np) + wliq_soisno_ens(2,iens,np) + &
-                     wliq_soisno_ens(3,iens,np)*(0.05-0.0451)/(0.0906-0.0451)) / (0.05*denh2o)
+                  IF (snowdp_ens(iens,np) == 0.0_r8) THEN
+                     this%hx_model(iens,np) = 0.0_r8
+                  ELSEIF (snowdp_ens(iens,np) > 0.0_r8) THEN
+                     fmelt = scv_ens(iens,np)/snowdp_ens(iens,np)/100.0_r8
+                     this%hx_model(iens,np) = tanh(snowdp_ens(iens,np)/(2.5_r8*zlnd*fmelt))
+                  ENDIF
                ENDDO
             END SELECT
          ENDDO
@@ -263,15 +185,14 @@ CONTAINS
             jb = this%y%grid%yblk(this%y%ii(iobs))
             il = this%y%grid%xloc(this%y%jj(iobs))
             jl = this%y%grid%yloc(this%y%ii(iobs))
-            IF (ib /= 0 .and. jb /= 0) THEN
-               IF (gblock%pio(ib,jb) == p_iam_glb) THEN
-                  area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
-                  IF (area_obs > 0 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
-                     ndata = ndata + 1
-                     iloc(ndata) = iobs
-                     this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
-                  ENDIF
-               ENDIF
+            IF (ib == 0 .or. jb == 0) CYCLE
+            IF (gblock%pio(ib,jb) /= p_iam_glb) CYCLE
+            area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
+
+            IF (area_obs > 0.0_r8 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
+               ndata = ndata + 1
+               iloc(ndata) = iobs
+               this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
             ENDIF
          ENDDO
 
@@ -286,11 +207,13 @@ CONTAINS
             CALL mpi_send(tmp_data, ndata*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, mpi_tag_data+1, p_comm_glb, p_err)
             deallocate(tmp_data)
          ENDIF
+#endif
          deallocate(iloc)
          IF (allocated(hx_wgrid%blk  )) deallocate(hx_wgrid%blk  )
          IF (allocated(area_wgrid%blk)) deallocate(area_wgrid%blk)
       ENDIF
 
+#ifdef USEMPI
       IF (p_is_master) THEN
          this%hx_obs = spval
 
@@ -315,56 +238,54 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 #endif
 
-   END SUBROUTINE PM_forward
+   END SUBROUTINE OPT_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_clear(this)
+   SUBROUTINE OPT_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(PM_type), intent(inout)       :: this
+      class(OPT_type), intent(inout)      :: this
 !-----------------------------------------------------------------------------
       CALL this%y%clear()
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE PM_clear
+   END SUBROUTINE OPT_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_init(this, configs)
+   SUBROUTINE OPT_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
-      class(PM_set_type),   intent(inout) :: this
-      type(PM_config_type), intent(in)    :: configs(:)
+      class(OPT_set_type),   intent(inout):: this
+      type(OPT_config_type), intent(in)   :: configs(:)
 
       integer                             :: i
 !-----------------------------------------------------------------------------
       CALL this%clear()
       IF (allocated(this%sensors)) deallocate(this%sensors)
       IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
-
-      this%nsensor = 0
-      IF (size(configs) == 0) return
+      this%nsensor = 0      
+      IF (size(configs) == 0) RETURN
 
       this%nsensor = size(configs)
-
-      allocate(this%cfgs(size(configs)))
-      allocate(this%sensors(size(configs)))
-      DO i = 1, size(configs)
-         this%cfgs(i) = configs(i)
+      allocate(this%cfgs(this%nsensor))
+      allocate(this%sensors(this%nsensor))
+      this%cfgs = configs
+      DO i = 1, this%nsensor
          CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
-            this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%fghz, this%cfgs(i)%istream)
+            this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%istream)
       ENDDO
 
-   END SUBROUTINE PM_set_init
+   END SUBROUTINE OPT_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_clear(this)
+   SUBROUTINE OPT_set_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(PM_set_type), intent(inout)   :: this
+      class(OPT_set_type), intent(inout)  :: this
 
       integer                             :: is
 !-----------------------------------------------------------------------------
@@ -375,20 +296,20 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
 
-      IF (.not. allocated(this%sensors)) return
+      IF (.not. allocated(this%sensors)) RETURN
 
       DO is = 1, this%nsensor
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE PM_set_clear
+   END SUBROUTINE OPT_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_concat(this)
+   SUBROUTINE OPT_set_concat(this)
 
 !-----------------------------------------------------------------------------
-      class(PM_set_type), intent(inout)   :: this
+      class(OPT_set_type), intent(inout)  :: this
 
       integer                             :: is, n, offset
 !-----------------------------------------------------------------------------
@@ -400,7 +321,6 @@ CONTAINS
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (.not. allocated(this%sensors)) RETURN
 
-      ! Count observations with model equivalents and allocate combined arrays.
       DO is = 1, this%nsensor
          IF (this%sensors(is)%y%nobs == 0) CYCLE
          IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
@@ -414,7 +334,6 @@ CONTAINS
       allocate(this%sigma(this%nobs))
       allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
 
-      ! Combine observations and H(x) in stream order.
       offset = 0
       DO is = 1, this%nsensor
          IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
@@ -431,16 +350,16 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE PM_set_concat
+   END SUBROUTINE OPT_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE PM_set_forward(this, idate, deltim)
+   SUBROUTINE OPT_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(PM_set_type),  intent(inout)  :: this
-      integer,            intent(in)      :: idate(3)
-      real(r8),           intent(in)      :: deltim
+      class(OPT_set_type), intent(inout)  :: this
+      integer,             intent(in)     :: idate(3)
+      real(r8),            intent(in)     :: deltim
 
       integer                             :: is
 !-----------------------------------------------------------------------------
@@ -452,8 +371,8 @@ CONTAINS
 
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE PM_set_forward
+   END SUBROUTINE OPT_set_forward
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_PM
+END MODULE MOD_DA_Source_OPT
 #endif

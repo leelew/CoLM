@@ -409,6 +409,9 @@ MODULE MOD_Namelist
    ! character(len=256) :: DEF_file_satellite_params = 'null'
    ! character(len=256) :: DEF_sla_varname           = 'null'
 
+   ! .true. use satellite monthly climatology surface emissivity
+   logical :: DEF_USE_SatelliteEmissivity     = .false.
+
    ! .true. read aerosol deposition data from file or .false. set in the code
    logical :: DEF_Aerosol_Readin              = .true.
 
@@ -652,8 +655,8 @@ MODULE MOD_Namelist
    character(len=16)  :: DEF_DA_OBS_SENSOR(10)     = ''
    character(len=16)  :: DEF_DA_OBS_VAR(10)        = ''
    character(len=16)  :: DEF_DA_OBS_TARGET(10)     = ''
-   real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 1.4
-   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.1_r8
+   real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 0.0
+   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.0
 
    integer            :: DEF_DA_ENS_NUM            = 20
    logical            :: DEF_DA_ENS_SM             = .false.
@@ -670,9 +673,9 @@ MODULE MOD_Namelist
    real(r8)           :: DEF_DA_ASSIM_ST_DRES      = 0.4
    real(r8)           :: DEF_DA_ASSIM_ST_LOCR      = 40.0
    real(r8)           :: DEF_DA_ASSIM_ST_INFL      = 1.0
-   real(r8)           :: DEF_DA_ASSIM_TQ_DRES      = 0.4
-   real(r8)           :: DEF_DA_ASSIM_TQ_LOCR      = 40.0
-   real(r8)           :: DEF_DA_ASSIM_TQ_INFL      = 1.0
+   real(r8)           :: DEF_DA_ASSIM_SCREEN_DRES  = 0.4
+   real(r8)           :: DEF_DA_ASSIM_SCREEN_LOCR  = 40.0
+   real(r8)           :: DEF_DA_ASSIM_SCREEN_INFL  = 1.0
    real(r8)           :: DEF_DA_ASSIM_SNOW_DRES    = 0.4
    real(r8)           :: DEF_DA_ASSIM_SNOW_LOCR    = 40.0
    real(r8)           :: DEF_DA_ASSIM_SNOW_INFL    = 1.0
@@ -1342,194 +1345,195 @@ CONTAINS
    integer :: ierr
    character(len=256) :: iomesg
 
-   namelist /nl_colm/                         &
-      DEF_CASE_NAME,                          &
-      DEF_domain,                             &
+   namelist /nl_colm/                          &
+      DEF_CASE_NAME,                           &
+      DEF_domain,                              &
 
-      SITE_fsitedata,                         &
-      SITE_lon_location,                      &
-      SITE_lat_location,                      &
-      SITE_landtype,                          &
-      USE_SITE_landtype,                      &
-      USE_SITE_pctpfts,                       &
-      USE_SITE_pctcrop,                       &
-      USE_SITE_htop,                          &
-      USE_SITE_LAI,                           &
-      USE_SITE_lakedepth,                     &
-      USE_SITE_soilreflectance,               &
-      USE_SITE_soilparameters,                &
-      USE_SITE_dbedrock,                      &
-      USE_SITE_topography,                    &
-      USE_SITE_HistWriteBack,                 &
-      USE_SITE_ForcingReadAhead,              &
-      USE_SITE_urban_geometry,                &
-      USE_SITE_urban_ecology,                 &
-      USE_SITE_urban_radiation,               &
-      USE_SITE_urban_thermal,                 &
-      USE_SITE_urban_human,                   &
+      SITE_fsitedata,                          &
+      SITE_lon_location,                       &
+      SITE_lat_location,                       &
+      SITE_landtype,                           &
+      USE_SITE_landtype,                       &
+      USE_SITE_pctpfts,                        &
+      USE_SITE_pctcrop,                        &
+      USE_SITE_htop,                           &
+      USE_SITE_LAI,                            &
+      USE_SITE_lakedepth,                      &
+      USE_SITE_soilreflectance,                &
+      USE_SITE_soilparameters,                 &
+      USE_SITE_dbedrock,                       &
+      USE_SITE_topography,                     &
+      USE_SITE_HistWriteBack,                  &
+      USE_SITE_ForcingReadAhead,               &
+      USE_SITE_urban_geometry,                 &
+      USE_SITE_urban_ecology,                  &
+      USE_SITE_urban_radiation,                &
+      USE_SITE_urban_thermal,                  &
+      USE_SITE_urban_human,                    &
 
-      DEF_BlockInfoFile,                      &
-      DEF_AverageElementSize,                 &
-      DEF_nx_blocks,                          &
-      DEF_ny_blocks,                          &
-      DEF_PIO_groupsize,                      &
-      DEF_nIO_eq_nBlock,                      &
-      DEF_simulation_time,                    &
-      DEF_dir_rawdata,                        &
-      DEF_dir_runtime,                        &
-      DEF_dir_output,                         &
-      DEF_file_mesh,                          &
-      DEF_GRIDBASED_lon_res,                  &
-      DEF_GRIDBASED_lat_res,                  &
-      DEF_CatchmentMesh_data,                 &
-      DEF_file_mesh_filter,                   &
+      DEF_BlockInfoFile,                       &
+      DEF_AverageElementSize,                  &
+      DEF_nx_blocks,                           &
+      DEF_ny_blocks,                           &
+      DEF_PIO_groupsize,                       &
+      DEF_nIO_eq_nBlock,                       &
+      DEF_simulation_time,                     &
+      DEF_dir_rawdata,                         &
+      DEF_dir_runtime,                         &
+      DEF_dir_output,                          &
+      DEF_file_mesh,                           &
+      DEF_GRIDBASED_lon_res,                   &
+      DEF_GRIDBASED_lat_res,                   &
+      DEF_CatchmentMesh_data,                  &
+      DEF_file_mesh_filter,                    &
 
-      DEF_rawdata_namelist,                   &
+      DEF_rawdata_namelist,                    &
 
-      DEF_USE_LCT,                            &
-      DEF_USE_PFT,                            &
-      DEF_USE_PC,                             &
-      DEF_FAST_PC,                            &
-      DEF_PC_CROP_SPLIT,                      &
-      DEF_RS_CROWN_STRUCTURE,                 &
-      DEF_SOLO_PFT,                           &
-      DEF_SUBGRID_SCHEME,                     &
+      DEF_USE_LCT,                             &
+      DEF_USE_PFT,                             &
+      DEF_USE_PC,                              &
+      DEF_FAST_PC,                             &
+      DEF_PC_CROP_SPLIT,                       &
+      DEF_RS_CROWN_STRUCTURE,                  &
+      DEF_SOLO_PFT,                            &
+      DEF_SUBGRID_SCHEME,                      &
 
-      DEF_LAI_MONTHLY,                        & !add by zhongwang wei @ sysu 2021/12/23
-      DEF_NDEP_FREQUENCY,                     & !add by Fang Shang    @ pku  2023/08
-      DEF_Interception_scheme,                & !add by zhongwang wei @ sysu 2022/05/23
-      DEF_SSP,                                & !add by zhongwang wei @ sysu 2023/02/07
+      DEF_LAI_MONTHLY,                         & !add by zhongwang wei @ sysu 2021/12/23
+      DEF_NDEP_FREQUENCY,                      & !add by Fang Shang    @ pku  2023/08
+      DEF_Interception_scheme,                 & !add by zhongwang wei @ sysu 2022/05/23
+      DEF_SSP,                                 & !add by zhongwang wei @ sysu 2023/02/07
 
-      DEF_LAI_START_YEAR,                     &
-      DEF_LAI_END_YEAR,                       &
-      DEF_LAI_CHANGE_YEARLY,                  &
-      DEF_USE_LAIFEEDBACK,                    & !add by Xingjie Lu, use for updating LAI with leaf carbon
-      DEF_USE_IRRIGATION,                     & !add by Hongbin Liang @ sysu
-      DEF_IRRIGATION_ALLOCATION,              & !add by Hongbin Liang @ sysu
-      DEF_USE_NOSTRESSNITROGEN,               & !add by Hongbin Liang @ sysu
-      DEF_RSTFAC,                             & !add by Hongbin Liang @ sysu
-      DEF_LC_YEAR,                            &
-      DEF_LULCC_SCHEME,                       &
+      DEF_LAI_START_YEAR,                      &
+      DEF_LAI_END_YEAR,                        &
+      DEF_LAI_CHANGE_YEARLY,                   &
+      DEF_USE_LAIFEEDBACK,                     & !add by Xingjie Lu, use for updating LAI with leaf carbon
+      DEF_USE_IRRIGATION,                      & !add by Hongbin Liang @ sysu
+      DEF_IRRIGATION_ALLOCATION,               & !add by Hongbin Liang @ sysu
+      DEF_USE_NOSTRESSNITROGEN,                & !add by Hongbin Liang @ sysu
+      DEF_RSTFAC,                              & !add by Hongbin Liang @ sysu
+      DEF_LC_YEAR,                             &
+      DEF_LULCC_SCHEME,                        &
 
-      DEF_URBAN_type_scheme,                  &
-      DEF_URBAN_ONLY,                         &
-      DEF_URBAN_RUN,                          & !add by hua yuan, open urban model or not
-      DEF_URBAN_BEM,                          & !add by hua yuan, open urban BEM model or not
-      DEF_URBAN_TREE,                         & !add by hua yuan, modeling urban tree or not
-      DEF_URBAN_WATER,                        & !add by hua yuan, modeling urban water or not
-      DEF_URBAN_LUCY,                         &
-      DEF_USE_CANYON_HWR,                     &
+      DEF_URBAN_type_scheme,                   &
+      DEF_URBAN_ONLY,                          &
+      DEF_URBAN_RUN,                           & !add by hua yuan, open urban model or not
+      DEF_URBAN_BEM,                           & !add by hua yuan, open urban BEM model or not
+      DEF_URBAN_TREE,                          & !add by hua yuan, modeling urban tree or not
+      DEF_URBAN_WATER,                         & !add by hua yuan, modeling urban water or not
+      DEF_URBAN_LUCY,                          &
+      DEF_USE_CANYON_HWR,                      &
 
-      DEF_USE_SOILPAR_UPS_FIT,                &
-      DEF_THERMAL_CONDUCTIVITY_SCHEME,        &
-      DEF_USE_SUPERCOOL_WATER,                &
-      DEF_SOIL_REFL_SCHEME,                   &
-      DEF_RSS_SCHEME,                         &
-      DEF_Runoff_SCHEME,                      &
-      DEF_TOPMOD_method,                      &
-      DEF_SPLIT_SOILSNOW,                     &
-      DEF_VEG_SNOW,                           &
-      DEF_file_VIC_para,                      &
-      DEF_file_VIC_OPT,                       &
-      DEF_VIC_OPT,                            & !add by Qijia Guo @ sysu
+      DEF_USE_SOILPAR_UPS_FIT,                 &
+      DEF_THERMAL_CONDUCTIVITY_SCHEME,         &
+      DEF_USE_SUPERCOOL_WATER,                 &
+      DEF_SOIL_REFL_SCHEME,                    &
+      DEF_RSS_SCHEME,                          &
+      DEF_Runoff_SCHEME,                       &
+      DEF_TOPMOD_method,                       &
+      DEF_SPLIT_SOILSNOW,                      &
+      DEF_VEG_SNOW,                            &
+      DEF_file_VIC_para,                       &
+      DEF_file_VIC_OPT,                        &
+      DEF_VIC_OPT,                             & !add by Qijia Guo @ sysu
 
-      DEF_dir_existing_srfdata,               &
-      USE_srfdata_from_larger_region,         &
-      USE_srfdata_from_3D_gridded_data,       &
-      USE_zip_for_aggregation,                &
-      DEF_Srfdata_CompressLevel,              &
+      DEF_dir_existing_srfdata,                &
+      USE_srfdata_from_larger_region,          &
+      USE_srfdata_from_3D_gridded_data,        &
+      USE_zip_for_aggregation,                 &
+      DEF_Srfdata_CompressLevel,               &
 
-      DEF_USE_CBL_HEIGHT,                     & !add by zhongwang wei @ sysu 2022/12/31
-      DEF_USE_PLANTHYDRAULICS,                & !add by xingjie lu @ sysu 2023/05/28
-      DEF_USE_MEDLYNST,                       & !add by xingjie lu @ sysu 2023/05/28
-      DEF_USE_WUEST,                          & !add by xingjie lu @ sysu 2024/05/28
-      DEF_USE_SASU,                           & !add by Xingjie Lu @ sysu 2023/06/27
-      DEF_USE_DiagMatrix,                     & !add by Xingjie Lu @ sysu 2023/06/27
-      DEF_USE_PN,                             & !add by Xingjie Lu @ sysu 2023/06/27
-      DEF_USE_FERT,                           & !add by Xingjie Lu @ sysu 2023/06/27
-      DEF_FERT_SOURCE,                        & !add by Hongbin Liang @ sysu
-      DEF_USE_NITRIF,                         & !add by Xingjie Lu @ sysu 2023/06/27
-      DEF_USE_CNSOYFIXN,                      & !add by Xingjie Lu @ sysu 2023/06/27
-      DEF_USE_FIRE,                           & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_USE_CBL_HEIGHT,                      & !add by zhongwang wei @ sysu 2022/12/31
+      DEF_USE_PLANTHYDRAULICS,                 & !add by xingjie lu @ sysu 2023/05/28
+      DEF_USE_MEDLYNST,                        & !add by xingjie lu @ sysu 2023/05/28
+      DEF_USE_WUEST,                           & !add by xingjie lu @ sysu 2024/05/28
+      DEF_USE_SASU,                            & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_USE_DiagMatrix,                      & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_USE_PN,                              & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_USE_FERT,                            & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_FERT_SOURCE,                         & !add by Hongbin Liang @ sysu
+      DEF_USE_NITRIF,                          & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_USE_CNSOYFIXN,                       & !add by Xingjie Lu @ sysu 2023/06/27
+      DEF_USE_FIRE,                            & !add by Xingjie Lu @ sysu 2023/06/27
 
-      DEF_USE_Dynamic_Lake,                   & !add by Shupeng Zhang @ sysu 2024/09/12
-      DEF_USE_Dynamic_Wetland,                & !add by Shupeng Zhang @ sysu 2026/01/09
+      DEF_USE_Dynamic_Lake,                    & !add by Shupeng Zhang @ sysu 2024/09/12
+      DEF_USE_Dynamic_Wetland,                 & !add by Shupeng Zhang @ sysu 2026/01/09
 
-      DEF_CheckEquilibrium,                   & !add by Shupeng Zhang @ sysu 2024/11/26
-      DEF_Output_2mWMO,                       &
+      DEF_CheckEquilibrium,                    & !add by Shupeng Zhang @ sysu 2024/11/26
+      DEF_Output_2mWMO,                        &
 
-      DEF_LANDONLY,                           &
-      DEF_USE_DOMINANT_PATCHTYPE,             &
-      DEF_USE_VariablySaturatedFlow,          &
-      DEF_USE_BEDROCK,                        &
-      DEF_USE_OZONESTRESS,                    &
-      DEF_USE_OZONEDATA,                      &
-      DEF_USE_SNICAR,                         &
-      DEF_Aerosol_Readin,                     &
-      DEF_Aerosol_Clim,                       &
-      DEF_USE_EstimatedRiverDepth,            &
-      DEF_Reservoir_Method,                   &
-      DEF_GRIDBASED_ROUTING_MAX_DT,           &
+      DEF_LANDONLY,                            &
+      DEF_USE_DOMINANT_PATCHTYPE,              &
+      DEF_USE_VariablySaturatedFlow,           &
+      DEF_USE_BEDROCK,                         &
+      DEF_USE_OZONESTRESS,                     &
+      DEF_USE_OZONEDATA,                       &
+      DEF_USE_SNICAR,                          &
+      DEF_Aerosol_Readin,                      &
+      DEF_Aerosol_Clim,                        &
+      DEF_USE_SatelliteEmissivity,             &
+      DEF_USE_EstimatedRiverDepth,             &
+      DEF_Reservoir_Method,                    &
+      DEF_GRIDBASED_ROUTING_MAX_DT,            &
       DEF_GRIDBASED_ROUTING_MOMENTUM_DT_LIMIT, &
       DEF_GRIDBASED_ROUTING_STORAGE_DT_LIMIT,  &
-      DEF_GridRiverLake_FloodFeedback,        &
+      DEF_GridRiverLake_FloodFeedback,         &
       DEF_GridRiverLake_FloodInfiltMax,        &
-      DEF_USE_LEVEE,                          &
-      DEF_USE_BIFURCATION,                    &
+      DEF_USE_LEVEE,                           &
+      DEF_USE_BIFURCATION,                     &
 
-      DEF_USE_SEDIMENT,                       &
-      DEF_SED_LAMBDA,                         &
-      DEF_SED_LYRDPH,                         &
-      DEF_SED_DENSITY,                        &
-      DEF_SED_WATER_DENSITY,                  &
-      DEF_SED_VISKIN,                         &
-      DEF_SED_VONKAR,                         &
-      DEF_SED_PSET,                           &
-      DEF_SED_TOTLYRNUM,                      &
-      DEF_SED_CFL_ADV,                        &
-      DEF_SED_IGNORE_DPH,                     &
-      DEF_SED_DT_MAX,                         &
-      DEF_SED_DIAMETER,                       &
-      DEF_SED_PYLD,                           &
-      DEF_SED_PYLDC,                          &
-      DEF_SED_PYLDPC,                         &
-      DEF_SED_DSYLUNIT,                       &
+      DEF_USE_SEDIMENT,                        &
+      DEF_SED_LAMBDA,                          &
+      DEF_SED_LYRDPH,                          &
+      DEF_SED_DENSITY,                         &
+      DEF_SED_WATER_DENSITY,                   &
+      DEF_SED_VISKIN,                          &
+      DEF_SED_VONKAR,                          &
+      DEF_SED_PSET,                            &
+      DEF_SED_TOTLYRNUM,                       &
+      DEF_SED_CFL_ADV,                         &
+      DEF_SED_IGNORE_DPH,                      &
+      DEF_SED_DT_MAX,                          &
+      DEF_SED_DIAMETER,                        &
+      DEF_SED_PYLD,                            &
+      DEF_SED_PYLDC,                           &
+      DEF_SED_PYLDPC,                          &
+      DEF_SED_DSYLUNIT,                        &
 
-      DEF_precip_phase_discrimination_scheme, &
+      DEF_precip_phase_discrimination_scheme,  &
 
-      DEF_USE_SoilInit,                       &
-      DEF_file_SoilInit,                      &
+      DEF_USE_SoilInit,                        &
+      DEF_file_SoilInit,                       &
 
-      DEF_HighResSoil,                        &
-      DEF_HighResVeg,                         &
-      DEF_PROSPECT,                           &
-      DEF_HighResUrban_albedo,                &
+      DEF_HighResSoil,                         &
+      DEF_HighResVeg,                          &
+      DEF_PROSPECT,                            &
+      DEF_HighResUrban_albedo,                 &
       ! DEF_Satellite_Params,                   &
       ! DEF_file_soiloptics,                    &
       ! DEF_file_satellite_params,              &
       ! DEF_sla_varname,                        &
 
-      DEF_USE_SnowInit,                       &
-      DEF_file_SnowInit,                      &
+      DEF_USE_SnowInit,                        &
+      DEF_file_SnowInit,                       &
 
-      DEF_USE_CN_INIT,                        &
-      DEF_file_cn_init,                       &
+      DEF_USE_CN_INIT,                         &
+      DEF_file_cn_init,                        &
 
-      DEF_USE_WaterTableInit,                 &
-      DEF_file_WaterTable,                    &
+      DEF_USE_WaterTableInit,                  &
+      DEF_file_WaterTable,                     &
 
-      DEF_file_snowoptics,                    &
-      DEF_file_snowaging ,                    &
+      DEF_file_snowoptics,                     &
+      DEF_file_snowaging ,                     &
 
-      DEF_CaMa_Namelist,                      &
-      DEF_CaMa_Restart_file,                  &
-      DEF_CaMa_FloodFeedback,                 &
-      DEF_CaMa_StrictDomain,                  &
+      DEF_CaMa_Namelist,                       &
+      DEF_CaMa_Restart_file,                   &
+      DEF_CaMa_FloodFeedback,                  &
+      DEF_CaMa_StrictDomain,                   &
 
-      DEF_ElementNeighbour_file,              &
-      DEF_UnitCatchment_file,                 &
-      DEF_UnitCatchment_regional,             &
-      DEF_ReservoirPara_file,                 &
+      DEF_ElementNeighbour_file,               &
+      DEF_UnitCatchment_file,                  &
+      DEF_UnitCatchment_regional,              &
+      DEF_ReservoirPara_file,                  &
 
       DEF_DA,                                 &
       DEF_DA_ONLINE,                          &
@@ -1553,39 +1557,39 @@ CONTAINS
       DEF_DA_ASSIM_ST_DRES,                   &
       DEF_DA_ASSIM_ST_LOCR,                   &
       DEF_DA_ASSIM_ST_INFL,                   &
-      DEF_DA_ASSIM_TQ_DRES,                   &
-      DEF_DA_ASSIM_TQ_LOCR,                   &
-      DEF_DA_ASSIM_TQ_INFL,                   &
+      DEF_DA_ASSIM_SCREEN_DRES,               &
+      DEF_DA_ASSIM_SCREEN_LOCR,               &
+      DEF_DA_ASSIM_SCREEN_INFL,               &
       DEF_DA_ASSIM_SNOW_DRES,                 &
       DEF_DA_ASSIM_SNOW_LOCR,                 &
       DEF_DA_ASSIM_SNOW_INFL,                 &
 
-      DEF_Optimize_Baseflow,                  &
+      DEF_Optimize_Baseflow,                   &
 
-      DEF_forcing_namelist,                   &
+      DEF_forcing_namelist,                    &
 
-      DEF_Forcing_Interp_Method,              &
+      DEF_Forcing_Interp_Method,               &
 
-      DEF_USE_Forcing_Downscaling,            &
-      DEF_USE_Forcing_Downscaling_Simple,     &
-      DEF_DS_HiresTopographyDataDir,          &
-      DEF_DS_precipitation_adjust_scheme,     &
-      DEF_DS_longwave_adjust_scheme,          &
-      DEF_USE_ClimForcing_for_Spinup,         &
+      DEF_USE_Forcing_Downscaling,             &
+      DEF_USE_Forcing_Downscaling_Simple,      &
+      DEF_DS_HiresTopographyDataDir,           &
+      DEF_DS_precipitation_adjust_scheme,      &
+      DEF_DS_longwave_adjust_scheme,           &
+      DEF_USE_ClimForcing_for_Spinup,          &
 
-      DEF_HISTORY_IN_VECTOR,                  &
-      DEF_HIST_lon_res,                       &
-      DEF_HIST_lat_res,                       &
-      DEF_HIST_grid_as_model_mesh,            &
-      DEF_HIST_grid_as_forcing,               &
-      DEF_WRST_FREQ,                          &
-      DEF_HIST_FREQ,                          &
-      DEF_HIST_groupby,                       &
-      DEF_HIST_mode,                          &
-      DEF_HIST_WriteBack,                     &
-      DEF_REST_CompressLevel,                 &
-      DEF_HIST_CompressLevel,                 &
-      DEF_HIST_vars_namelist,                 &
+      DEF_HISTORY_IN_VECTOR,                   &
+      DEF_HIST_lon_res,                        &
+      DEF_HIST_lat_res,                        &
+      DEF_HIST_grid_as_model_mesh,             &
+      DEF_HIST_grid_as_forcing,                &
+      DEF_WRST_FREQ,                           &
+      DEF_HIST_FREQ,                           &
+      DEF_HIST_groupby,                        &
+      DEF_HIST_mode,                           &
+      DEF_HIST_WriteBack,                      &
+      DEF_REST_CompressLevel,                  &
+      DEF_HIST_CompressLevel,                  &
+      DEF_HIST_vars_namelist,                  &
       DEF_HIST_vars_out_default
 
    namelist /nl_colm_rawdata/ DEF_rawdata_nml
@@ -1673,13 +1677,32 @@ CONTAINS
          IF (any(len_trim(DEF_DA_OBS_TARGET(1:nstream)) == 0)) &
             CALL CoLM_Stop('DA observation streams must be contiguous from the first entry.')
 
-         ! Pseudo-observations require both screen-level analyses.
+         ! Screen-level station observations and their analysis targets.
+         IF (any(DEF_DA_OBS_SOURCE == 'SITE' .and. DEF_DA_OBS_TARGET == 'T2M' .and. DEF_DA_OBS_VAR /= 'T2M')) &
+            CALL CoLM_Stop('The T2M target requires T2M station observations.')
+         IF (any(DEF_DA_OBS_SOURCE == 'SITE' .and. DEF_DA_OBS_TARGET == 'Q2M' .and. DEF_DA_OBS_VAR /= 'RH2M')) &
+            CALL CoLM_Stop('The Q2M target requires RH2M station observations.')
+
+         ! ANATQ uses temperature, humidity, or both.
          IF (any(DEF_DA_OBS_SOURCE == 'ANATQ')) THEN
             IF (.not. DEF_DA) CALL CoLM_Stop('ANATQ requires ensemble assimilation.')
-            IF (.not. any(DEF_DA_OBS_TARGET == '2MT') .or. &
-                .not. any(DEF_DA_OBS_TARGET == '2MQ')) &
-               CALL CoLM_Stop('ANATQ requires both 2MT and 2MQ analysis streams.')
+            IF (.not. any(DEF_DA_OBS_SOURCE == 'SITE' .and. &
+               (DEF_DA_OBS_TARGET == 'T2M' .or. DEF_DA_OBS_TARGET == 'Q2M'))) &
+               CALL CoLM_Stop('ANATQ requires at least one T2M or Q2M station stream.')
          ENDIF
+
+         ! PM/OPT observation operators require a positive aggregation grid spacing.
+         IF (any((DEF_DA_OBS_SOURCE(1:nstream) == 'PM' .or. &
+            DEF_DA_OBS_SOURCE(1:nstream) == 'OPT') .and. &
+            DEF_DA_OBS_RES(1:nstream) <= 0.0_r8)) &
+            CALL CoLM_Stop('PM and OPT observations require DEF_DA_OBS_RES > 0.')
+
+         ! PM brightness-temperature observations require a sensor frequency.
+         IF (any(DEF_DA_OBS_SOURCE(1:nstream) == 'PM' .and. &
+            (DEF_DA_OBS_VAR(1:nstream) == 'TB_H' .or. &
+            DEF_DA_OBS_VAR(1:nstream) == 'TB_V') .and. &
+            DEF_DA_OBS_FGHZ(1:nstream) <= 0.0_r8)) &
+            CALL CoLM_Stop('PM brightness-temperature observations require DEF_DA_OBS_FGHZ > 0.')
 #endif
 
          IF (DEF_UnitCatchment_regional) THEN
@@ -1971,6 +1994,26 @@ ENDIF
          write(*,*) '                  *****                  '
          write(*,*) 'Fatal ERROR: LULCC is not supported for Single Point run at present. STOP! '
          write(*,*) 'It will come later. '
+         CALL CoLM_stop ()
+#endif
+
+#if (defined CatchLateralFlow)
+         write(*,*) '                  *****                  '
+         write(*,*) 'Fatal ERROR: LULCC with CatchLateralFlow is not supported yet. STOP! '
+         CALL CoLM_stop ()
+#endif
+
+#ifdef DataAssimilation
+         IF (DEF_DA) THEN
+            write(*,*) '                  *****                  '
+            write(*,*) 'Fatal ERROR: LULCC with DataAssimilation is not supported yet. STOP! '
+            CALL CoLM_stop ()
+         ENDIF
+#endif
+
+#ifdef CaMa_Flood
+         write(*,*) '                  *****                  '
+         write(*,*) 'Fatal ERROR: LULCC with CaMa_Flood is not supported yet. STOP! '
          CALL CoLM_stop ()
 #endif
 
@@ -2371,9 +2414,9 @@ ENDIF
       CALL mpi_bcast (DEF_DA_ASSIM_ST_DRES                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_ST_LOCR                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_ST_INFL                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
-      CALL mpi_bcast (DEF_DA_ASSIM_TQ_DRES                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
-      CALL mpi_bcast (DEF_DA_ASSIM_TQ_LOCR                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
-      CALL mpi_bcast (DEF_DA_ASSIM_TQ_INFL                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ASSIM_SCREEN_DRES               ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ASSIM_SCREEN_LOCR               ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ASSIM_SCREEN_INFL               ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SNOW_DRES                 ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SNOW_LOCR                 ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SNOW_INFL                 ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
@@ -2384,6 +2427,7 @@ ENDIF
 
       CALL mpi_bcast (DEF_Aerosol_Readin                     ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_Aerosol_Clim                       ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_USE_SatelliteEmissivity            ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
 
       CALL mpi_bcast (DEF_USE_EstimatedRiverDepth            ,1   ,mpi_logical   ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_Reservoir_Method                   ,1   ,mpi_integer   ,p_address_master ,p_comm_glb ,p_err)

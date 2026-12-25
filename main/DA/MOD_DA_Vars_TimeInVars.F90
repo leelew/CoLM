@@ -21,8 +21,7 @@ MODULE MOD_DA_Vars_TimeInVars
    USE MOD_Vars_Global
    USE MOD_SPMD_Task
    USE MOD_LandPatch, only: numpatch
-   USE MOD_NetCDFSerial, only: ncio_define_dimension, &
-      ncio_write_serial_real8_1d, ncio_read_bcast_serial_real8_1d
+   USE MOD_NetCDFSerial
    IMPLICIT NONE
    SAVE
 
@@ -33,7 +32,7 @@ MODULE MOD_DA_Vars_TimeInVars
    real(r8), allocatable            :: hksati_ens(:,:,:)    ! Saturated hydraulic conductivity [mm/s]
 
 !=============================================================================
-! Ensemble soil hydraulic parameters
+! Perturbation samples
 !=============================================================================
    real(r8), allocatable            :: z_porsl   (:)        ! Porosity adjustment per member [-]
    real(r8), allocatable            :: z_hksati  (:)        ! Log10 conductivity adjustment per member [-]
@@ -84,8 +83,8 @@ CONTAINS
       DO k = 1, 2
          CALL random_number(u1)
          CALL random_number(u2)
-            DO i = 1, DEF_DA_ENS_NUM/2
-               u1(i) = max(u1(i), 1.0e-10_r8)
+         DO i = 1, DEF_DA_ENS_NUM/2
+            u1(i) = max(u1(i), 1.0e-10_r8)
             z(2*i-1,k) = sqrt(-2.0_r8*log(u1(i))) * cos(2.0_r8*pi*u2(i))
             z(2*i,  k) = sqrt(-2.0_r8*log(u1(i))) * sin(2.0_r8*pi*u2(i))
          ENDDO

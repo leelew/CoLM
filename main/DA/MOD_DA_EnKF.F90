@@ -72,12 +72,12 @@ CONTAINS
       ENDDO
 
       ! Calculate C*dhx, intermediate matrix in background error M1
-      CALL dgemm('N', 'N', num_ens, num_ens, num_obs, 1.0_8, C, num_ens, dhx, num_obs, 0.0_8, M1, num_ens)
+      CALL dgemm('N', 'N', num_ens, num_ens, num_obs, 1.0_r8, C, num_ens, dhx, num_obs, 0.0_r8, M1, num_ens)
 
       ! Calculate inverse of background error
       pa_inv = M1
       do i=1, num_ens
-         pa_inv(i,i) = M1(i,i) + (num_ens-1)*1.0d0/infl
+         pa_inv(i,i) = M1(i,i) + (num_ens-1)*1.0_r8/infl
       ENDDO
 
       ! Eigenvalues and eigenvectors of inverse of background error
@@ -89,26 +89,26 @@ CONTAINS
       DO i = 1, num_ens
          M2(:,i) = eigvec(:,i) / eigval(i)
       ENDDO
-      CALL dgemm('N', 'T', num_ens, num_ens, num_ens, 1.0_8, M2, num_ens, eigvec, num_ens, 0.0_8, pa, num_ens)
+      CALL dgemm('N', 'T', num_ens, num_ens, num_ens, 1.0_r8, M2, num_ens, eigvec, num_ens, 0.0_r8, pa, num_ens)
 
       ! Calculate pa * C, intermediate matrix in Kalman gain M3
-      CALL dgemm('N', 'N', num_ens, num_obs, num_ens, 1.0_8, pa, num_ens, C, num_ens, 0.0_8, M3, num_ens)
+      CALL dgemm('N', 'N', num_ens, num_obs, num_ens, 1.0_r8, pa, num_ens, C, num_ens, 0.0_r8, M3, num_ens)
 
       ! Calculate LETKF weights for the analysis ensemble mean
       delta = y - hx_mean
-      CALL dgemm('N', 'N', num_ens, 1, num_obs, 1.0_8, M3, num_ens, delta, num_obs, 0.0_8, w_avg, num_ens)
+      CALL dgemm('N', 'N', num_ens, 1, num_obs, 1.0_r8, M3, num_ens, delta, num_obs, 0.0_r8, w_avg, num_ens)
 
       ! Calculate perturbation transform matrix
       DO j = 1, num_ens
          M4(:,j) = eigvec(:,j) * sqrt((num_ens-1) / eigval(j))
       ENDDO
-      CALL dgemm('N', 'T', num_ens, num_ens, num_ens, 1.0_8, M4, num_ens, eigvec, num_ens, 0.0_8, trans_pert, num_ens)
+      CALL dgemm('N', 'T', num_ens, num_ens, num_ens, 1.0_r8, M4, num_ens, eigvec, num_ens, 0.0_r8, trans_pert, num_ens)
 
       ! Calculate transform matrix
-      one_div_ens(:) = 1./num_ens
-      I0 = -1.0 / num_ens
+      one_div_ens(:) = 1.0_r8/num_ens
+      I0 = -1.0_r8 / num_ens
       DO i = 1, num_ens
-         I0(i, i) = 1.0 - 1./num_ens
+         I0(i, i) = 1.0_r8 - 1.0_r8/num_ens
       ENDDO
       DO j = 1, num_ens
          trans(:, j) = matmul(trans_pert(:, j) + w_avg(:), I0) + one_div_ens(:)

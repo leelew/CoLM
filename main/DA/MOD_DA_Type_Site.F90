@@ -1,7 +1,7 @@
 #include <define.h>
 
 #ifdef DataAssimilation
-MODULE MOD_DA_Data_SiteType
+MODULE MOD_DA_Type_Site
 !-----------------------------------------------------------------------------
 ! DESCRIPTION:
 !   Site observation derived type for data assimilation.
@@ -9,38 +9,35 @@ MODULE MOD_DA_Data_SiteType
 !   A site_obs_type represents one in-situ observation stream. It stores
 !   per-timestep observation vectors and their local patch indices.
 !
-!   Source-specific modules for SYNOP, ISMN, SNOTEL, etc build on this type to
-!   share storage and search logic. Observation variables include screen-level
-!   temperature and humidity, soil moisture, soil temperature, and snow depth.
+!   This type is used for SYNOP, ISMN, SNOTEL, and similar in-situ networks,
+!   which all share the same source module (SITE).
 !
 ! WORKFLOW:
 !   1. Init: Store the observation source, sensor, and variable names.
 !   2. Read: Read and broadcast observation vectors, select records within the
-!      current time step and model domain, then map their coordinates to
-!      local patches. All ranks retain the same observation order.
+!      current time step and model domain.
 !   3. Map: Locate each observation in the model pixel grid and retain the
-!      first local patch containing that pixel; use -1 when not found.
+!      first local patch containing that pixel.
 !   4. Clear: Release current observations and their local patch mapping.
 !
 ! FILE CONVENTIONS:
 !   Files are located under <DEF_DA_OBS_DIR>/<sensor>/.
 !
-!   <var_name>_YYYY_MM_DD_HH.nc stores observation vectors with 'latitude',
-!   'longitude', 'time', <var_name>, and 'sigma'. Coordinates are in degrees;
-!   'time' is seconds since the beginning of the current UTC day, and 'sigma'
-!   is the observation error standard deviation in the observed units.
+!   <var_name>_YYYY_MM_DD_HH.nc contains:
+!     - latitude/longitude: observation coordinates in degrees.
+!     - time: seconds since 00:00 UTC of the date encoded in the file name.
+!     - <var_name>: observed quantity.
+!     - sigma: observation-error standard deviation.
 !
 ! SUPPORTED:
 !   +--------+----------+----------------------+--------------------------+
 !   | Source | Variable | Assimilated state    | Example datasets         |
 !   +--------+----------+----------------------+--------------------------+
-!   | site   | tref     | 2 m air temperature  | SYNOP                    |
+!   | SITE   | T2M      | 2 m air temperature  | SYNOP                    |
 !   +--------+----------+----------------------+--------------------------+
-!   | site   | qref     | 2 m specific humidity| SYNOP                    |
+!   | SITE   | RH2M     | 2 m relative humidity| SYNOP                    |
 !   +--------+----------+----------------------+--------------------------+
-!   | site   | SM       | Soil moisture        | ISMN                     |
-!   +--------+----------+----------------------+--------------------------+
-!   | site   | SD       | snow depth           | ISMN                     |
+!   | SITE   | SD       | Snow depth           | ISMN                     |
 !   +--------+----------+----------------------+--------------------------+
 !
 ! HISTORY:
@@ -64,24 +61,24 @@ MODULE MOD_DA_Data_SiteType
 !-----------------------------------------------------------------------------
    type :: site_obs_type
 
-      character(len=16)                   :: source_name = ''          ! "site"
+      character(len=16)                   :: source_name = ''          ! "SITE"
       character(len=32)                   :: sensor_name = ''          ! E.g., "SYNOP", "SNOTEL"
-      character(len=16)                   :: var_name    = ''          ! NetCDF variable name, e.g., "tref", "qref"
+      character(len=16)                   :: var_name    = ''          ! E.g., "T2M"
 
       integer                             :: nobs                      ! Number of selected observations
-      integer,  allocatable               :: ipatch(:)                 ! Local patch for each observation; -1 if not found
-      real(r8), allocatable               :: lat(:)                    ! Latitude of each observation 
-      real(r8), allocatable               :: lon(:)                    ! Longitude of each observation 
-      real(r8), allocatable               :: time(:)                   ! UTC time of each observation [s since begin of current day]
+      integer,  allocatable               :: ipatch(:)                 ! Local patch for each observation
+      real(r8), allocatable               :: lat(:)                    ! Latitude of each observation [deg]
+      real(r8), allocatable               :: lon(:)                    ! Longitude of each observation [deg]
+      real(r8), allocatable               :: time(:)                   ! Seconds since 00:00 UTC of the file date
       real(r8), allocatable               :: y(:)                      ! Observed value
       real(r8), allocatable               :: sigma(:)                  ! Observation error standard deviation
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init   => site_obs_init   ! Store observation stream configuration
-      procedure, PUBLIC                   :: read   => site_obs_read   ! Read and map current observations
-      procedure, PRIVATE                  :: map    => site_obs_map    ! Locate observations on local patches
-      procedure, PUBLIC                   :: clear  => site_obs_clear  ! Clear current observations and mapping
+      procedure, PUBLIC                   :: init   => site_obs_init   
+      procedure, PUBLIC                   :: read   => site_obs_read   
+      procedure, PRIVATE                  :: map    => site_obs_map    
+      procedure, PUBLIC                   :: clear  => site_obs_clear  
 
    END type site_obs_type
 
@@ -94,15 +91,15 @@ CONTAINS
    SUBROUTINE site_obs_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
-      class(site_obs_type), intent(inout) :: this                      ! Site observation collection
-      character(len=*),     intent(in)    :: source_name               ! Observation source name
-      character(len=*),     intent(in)    :: sensor_name               ! Sensor or station network name
-      character(len=*),     intent(in)    :: var_name                  ! Observation variable name
+      class(site_obs_type), intent(inout) :: this
+      character(len=*),     intent(in)    :: source_name
+      character(len=*),     intent(in)    :: sensor_name
+      character(len=*),     intent(in)    :: var_name
 !-----------------------------------------------------------------------------
-      CALL this%clear()
       this%source_name = source_name
       this%sensor_name = sensor_name
       this%var_name = var_name
+      this%nobs = 0
 
    END SUBROUTINE site_obs_init
 
@@ -132,8 +129,8 @@ CONTAINS
       integer,              intent(in)    :: idate(3)
       real(r8),             intent(in)    :: deltim
 
+      integer                             :: i                         
       integer                             :: sdate(3)                  ! Timestep start time adjusted to the beginning of step
-      integer                             :: i                         ! Observation index
       integer                             :: month, mday, hour         ! Calendar month, day of month, and UTC hour
       character(len=4)                    :: yearstr                   ! YYYY string for file name
       character(len=2)                    :: monthstr                  ! MM string for file name
@@ -177,7 +174,7 @@ CONTAINS
          allocate(valid(size(time)))
          valid = time >= sdate(3)          .and.  &
             time <  sdate(3) + deltim      .and.  &
-            lat  >= DEF_domain%edges      .and.  &
+            lat  >= DEF_domain%edges       .and.  &
             lat  <= DEF_domain%edgen
          DO i = 1, size(lon)
             valid(i) = valid(i) .and. lon_between_floor(lon(i),DEF_domain%edgew,DEF_domain%edgee)
@@ -210,7 +207,7 @@ CONTAINS
 
       IF (p_is_master) THEN
          IF (exists_file) THEN
-            WRITE (*,'(A,I0,2A)') '[DA] Selected', this%nobs, 'observations from ', trim(obs_file_name)
+            WRITE (*,'(A,I0,2A)') '[DA] Selected ', this%nobs, ' site observations from ', trim(obs_file_name)
          ELSE
             WRITE (*,'(2A)') '[DA] Observation file not found: ', trim(obs_file_name)
          ENDIF
@@ -223,7 +220,7 @@ CONTAINS
    SUBROUTINE site_obs_map(this)
 
 !-----------------------------------------------------------------------------
-      class(site_obs_type), intent(inout) :: this                      ! Current observation vectors and local mapping
+      class(site_obs_type), intent(inout) :: this                      
 
       integer                             :: iobs                      ! Observation index
       integer                             :: np                        ! Local patch index
@@ -292,5 +289,5 @@ CONTAINS
    END SUBROUTINE site_obs_map
 
 !-----------------------------------------------------------------------------
-END MODULE MOD_DA_Data_SiteType
+END MODULE MOD_DA_Type_Site
 #endif
