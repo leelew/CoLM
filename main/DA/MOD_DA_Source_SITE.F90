@@ -10,18 +10,13 @@ MODULE MOD_DA_Source_SITE
 !   collection of streams (SITE_set_type). Each stream represents one
 !   source/network/variable configuration and owns the observation reader,
 !   patch-space forward calculation, and extraction at observation locations.
-!   Station networks such as SYNOP, ISMN, and SNOTEL share this structure; the
-!   network name selects the dataset, while the variable selects H(x).
 !
 ! WORKFLOW:
-!   1. Init: Store the stream configuration in SiteType.
-!   2. Forward: Read and locate current observations through SiteType. Apply
-!      the selected operator to compute H(x) on local patches. For
-!      assimilation, extract H(x) at the mapped site patches and share
-!      observation-space H(x) across all processes. For multiple streams,
-!      concatenate observations and matching H(x).
-!   3. Clear: Release current observations, local mapping, and H(x), retaining
-!      the stream configuration.
+!   1. Init: configure the observation stream.
+!   2. Forward: read observations, map them to local patches, compute H(x),
+!      and gather it at observation locations.
+!   3. Clear: release current observations, mapping, and H(x), retaining the
+!      stream configuration.
 !
 ! SUPPORTED:
 !   T2M:
@@ -50,15 +45,15 @@ MODULE MOD_DA_Source_SITE
 !-----------------------------------------------------------------------------
    type :: SITE_type
 
-      real(r8), allocatable                    :: hx_model(:,:)                     ! Model-space H(x) on local patches
-      type(site_obs_type)                      :: y                                 ! Current observations and local patch mapping
-      real(r8), allocatable                    :: hx_obs(:,:)                       ! Observation-space ensemble H(x)
+      real(r8), allocatable                    :: hx_model(:,:)                   ! Model-space H(x) on local patches
+      type(site_obs_type)                      :: y                               ! Current observations and local patch mapping
+      real(r8), allocatable                    :: hx_obs(:,:)                     ! Observation-space ensemble H(x)
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => Source_SITE_init         ! Initialize the observation stream configuration
-      procedure, PUBLIC                        :: forward    => Source_SITE_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                        :: clear      => Source_SITE_clear        ! Clear current observations, mapping, and H(x)
+      procedure, PUBLIC                        :: init       => SITE_init         ! Initialize the observation stream configuration
+      procedure, PUBLIC                        :: forward    => SITE_forward      ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                        :: clear      => SITE_clear        ! Clear current observations, mapping, and H(x)
 
    END type SITE_type
 
@@ -67,9 +62,10 @@ MODULE MOD_DA_Source_SITE
 !-----------------------------------------------------------------------------
    type :: SITE_config_type
 
-      character(len=16)                        :: source_name                       
-      character(len=32)                        :: sensor_name                       
-      character(len=16)                        :: var_name                          
+      character(len=16)                        :: source_name
+      character(len=32)                        :: sensor_name
+      character(len=16)                        :: var_name
+      integer                                  :: istream
 
    END type SITE_config_type
 
@@ -78,23 +74,23 @@ MODULE MOD_DA_Source_SITE
 !-----------------------------------------------------------------------------
    type :: SITE_set_type
 
-      integer                                  :: nsensor = 0                       ! Number of configured observation streams
-      type(SITE_type), allocatable           :: sensors(:)                        ! Individual observation streams
-      type(SITE_config_type), allocatable    :: cfgs(:)                           ! Configuration of each observation stream
+      integer                                  :: nsensor = 0                     ! Number of configured observation streams
+      type(SITE_type), allocatable             :: sensors(:)                      ! Individual observation streams
+      type(SITE_config_type), allocatable      :: cfgs(:)                         ! Configuration of each observation stream
 
-      integer                                  :: nobs = 0                          ! Total number of observations across streams
-      real(r8), allocatable                    :: lat(:)                            ! Observation latitudes
-      real(r8), allocatable                    :: lon(:)                            ! Observation longitudes
-      real(r8), allocatable                    :: y(:)                              ! Observed values
-      real(r8), allocatable                    :: sigma(:)                          ! Observation error standard deviations
-      real(r8), allocatable                    :: hx_obs(:,:)                       ! Observation-space ensemble H(x)
+      integer                                  :: nobs = 0                        ! Total number of observations across streams
+      real(r8), allocatable                    :: lat(:)                          ! Observation latitudes
+      real(r8), allocatable                    :: lon(:)                          ! Observation longitudes
+      real(r8), allocatable                    :: y(:)                            ! Observed values
+      real(r8), allocatable                    :: sigma(:)                        ! Observation error standard deviations
+      real(r8), allocatable                    :: hx_obs(:,:)                     ! Observation-space ensemble H(x)
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => Source_SITE_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                        :: concat     => Source_SITE_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                        :: forward    => Source_SITE_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                        :: clear      => Source_SITE_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                        :: init       => SITE_set_init     ! Initialize all observation streams
+      procedure, PUBLIC                        :: concat     => SITE_set_concat   ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                        :: forward    => SITE_set_forward  ! Run forward calculations for all streams and combine their records
+      procedure, PUBLIC                        :: clear      => SITE_set_clear    ! Clear current observations and H(x), retaining stream configurations
 
    END type SITE_set_type
 
@@ -104,41 +100,39 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_init(this, source_name, sensor_name, var_name)
+   SUBROUTINE SITE_init(this, source_name, sensor_name, var_name)
 
 !-----------------------------------------------------------------------------
-      class(SITE_type), intent(inout)        :: this
+      class(SITE_type), intent(inout)          :: this
       character(len=*), intent(in)             :: source_name
       character(len=*), intent(in)             :: sensor_name
       character(len=*), intent(in)             :: var_name
-
+!-----------------------------------------------------------------------------
       CALL this%y%init(source_name, sensor_name, var_name)
 
-   END SUBROUTINE Source_SITE_init
+   END SUBROUTINE SITE_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_forward(this, idate, deltim)
+   SUBROUTINE SITE_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
-      class(SITE_type), intent(inout)        :: this
-      integer, intent(in)                      :: idate(3)
-      real(r8), intent(in)                     :: deltim
+      class(SITE_type), intent(inout)          :: this
+      integer,          intent(in)             :: idate(3)
+      real(r8),         intent(in)             :: deltim
 
-      integer                                  :: iobs                              ! Observation index
-      integer                                  :: np                                ! Local patch index
-      integer                                  :: iens                              ! Ensemble member index
-      real(r8)                                 :: tc                                ! Air temperature [deg C]
-      real(r8)                                 :: e, es                             ! Vapor and saturation vapor pressures [hPa]
-      integer, allocatable                     :: owner(:)                          ! Number of workers contributing to each observation
+      integer                                  :: iobs, np, iens
+      real(r8)                                 :: tc                              ! Air temperature [deg C]
+      real(r8)                                 :: e, es                           ! Vapor and saturation vapor pressures [hPa]
+      integer, allocatable                     :: owner(:)                        ! Number of workers contributing to each observation
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
-      ! Read current observations and locate their local patches.
+      ! Read observations
       CALL this%y%read(idate, deltim)
       IF (this%y%nobs == 0) RETURN
 
-      ! Compute local patch H(x); all ranks then participate in observation mapping.
+      ! Compute patch-level H(x).
       IF (p_is_worker) THEN
          IF (numpatch > 0) THEN
             allocate(this%hx_model(0:DEF_DA_ENS_NUM, numpatch))
@@ -180,7 +174,7 @@ CONTAINS
       IF (.not. DEF_DA) RETURN
 
       ! Extract H(x) at the mapped station patches.
-      allocate(this%hx_obs(this%y%nobs, 1:DEF_DA_ENS_NUM))
+      allocate(this%hx_obs(this%y%nobs, DEF_DA_ENS_NUM))
       this%hx_obs(:,:) = 0.0_r8
       allocate(owner(this%y%nobs))
       owner(:) = 0
@@ -209,11 +203,11 @@ CONTAINS
 
       deallocate(owner)
 
-   END SUBROUTINE Source_SITE_forward
+   END SUBROUTINE SITE_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_clear(this)
+   SUBROUTINE SITE_clear(this)
 
 !-----------------------------------------------------------------------------
       class(SITE_type), intent(inout)        :: this
@@ -222,70 +216,67 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE Source_SITE_clear
+   END SUBROUTINE SITE_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_set_init(this, configs)
+   SUBROUTINE SITE_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(SITE_set_type),    intent(inout) :: this
       type(SITE_config_type),  intent(in)    :: configs(:)
 
-      integer                                  :: i
+      integer                                :: i
 !-----------------------------------------------------------------------------
       CALL this%clear()
-      IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
       IF (allocated(this%sensors)) deallocate(this%sensors)
+      IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
       this%nsensor = 0
-
       IF (size(configs) == 0) RETURN
 
-      allocate(this%cfgs(size(configs)))
-      this%cfgs = configs
-
-      ! Initialize one observation reader and operator per stream.
       this%nsensor = size(configs)
+      allocate(this%cfgs(this%nsensor))
       allocate(this%sensors(this%nsensor))
+      this%cfgs = configs
       DO i = 1, this%nsensor
-         CALL this%sensors(i)%init(configs(i)%source_name, &
-            configs(i)%sensor_name, configs(i)%var_name)
+         CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
+            this%cfgs(i)%sensor_name, this%cfgs(i)%var_name)
       ENDDO
 
-   END SUBROUTINE Source_SITE_set_init
+   END SUBROUTINE SITE_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_set_clear(this)
+   SUBROUTINE SITE_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(SITE_set_type), intent(inout)    :: this
 
-      integer                                  :: i
+      integer                                :: is
 !-----------------------------------------------------------------------------
       this%nobs = 0
       IF (allocated(this%lat   )) deallocate(this%lat   )
       IF (allocated(this%lon   )) deallocate(this%lon   )
       IF (allocated(this%y     )) deallocate(this%y     )
-      IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (allocated(this%sigma )) deallocate(this%sigma )
+      IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
 
-      IF (allocated(this%sensors)) THEN
-         DO i = 1, size(this%sensors)
-            CALL this%sensors(i)%clear()
-         ENDDO
-      ENDIF
+      IF (.not. allocated(this%sensors)) RETURN
 
-   END SUBROUTINE Source_SITE_set_clear
+      DO is = 1, this%nsensor
+         CALL this%sensors(is)%clear()
+      ENDDO
+
+   END SUBROUTINE SITE_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_set_concat(this)
+   SUBROUTINE SITE_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(SITE_set_type), intent(inout)    :: this
 
-      integer                                  :: is, n, offset
+      integer                                :: is, n, offset
 !-----------------------------------------------------------------------------
       this%nobs = 0
       IF (allocated(this%lat   )) deallocate(this%lat   )
@@ -295,7 +286,6 @@ CONTAINS
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (.not. allocated(this%sensors)) RETURN
 
-      ! Count observations with model equivalents and allocate combined arrays.
       DO is = 1, this%nsensor
          IF (this%sensors(is)%y%nobs == 0) CYCLE
          IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
@@ -303,7 +293,6 @@ CONTAINS
       ENDDO
       IF (this%nobs == 0) return
 
-      ! Combine observations and H(x) in stream order.
       allocate(this%lat(this%nobs))
       allocate(this%lon(this%nobs))
       allocate(this%y(this%nobs))
@@ -326,18 +315,18 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE Source_SITE_set_concat
+   END SUBROUTINE SITE_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_SITE_set_forward(this, idate, deltim)
+   SUBROUTINE SITE_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(SITE_set_type), intent(inout)    :: this
-      integer, intent(in)                      :: idate(3)
-      real(r8), intent(in)                     :: deltim
+      integer,              intent(in)       :: idate(3)
+      real(r8),             intent(in)       :: deltim
 
-      integer                                  :: is
+      integer                                :: is
 !-----------------------------------------------------------------------------
       IF (.not. allocated(this%sensors)) RETURN
 
@@ -347,7 +336,7 @@ CONTAINS
 
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE Source_SITE_set_forward
+   END SUBROUTINE SITE_set_forward
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Source_SITE

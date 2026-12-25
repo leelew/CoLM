@@ -12,24 +12,17 @@ MODULE MOD_DA_Source_PM
 !   patch-space forward calculation, and mapping to observation-grid cells.
 !
 ! WORKFLOW:
-!   1. Init: Store the stream configuration and microwave frequency.
-!      Initialize GridType to read the reference grid and build the mapping.
-!   2. Forward: Read current observations through GridType when needed. Apply
-!      the selected operator to compute H(x) on model patches. For
-!      assimilation, map patch H(x) to the observation grid and extract values
-!      at the current observation locations. Gather and broadcast
-!      observation-space H(x) across all processes. For multiple streams,
-!      concatenate observations and matching H(x).
-!   3. Clear: Release current observations and H(x), retaining the stream
-!      configuration, reference grid, and spatial mapping.
+!   1. Init: configure the observation stream and build the reference grid.
+!   2. Forward: read observations, map observation-grid inputs to patch-grid
+!      intersection parts, compute part-level H(x), area-average it to patches,
+!      and map patch H(x) to the observation grid.
+!   3. Clear: release current observations and H(x), retaining the configuration.
 !
 ! SUPPORTED:
 !   TB_H / TB_V: 
-!     Horizontally / vertically polarized brightness temperatures.
-!     Forward modeling uses microwave emission models
+!      Horizontally / vertically polarized brightness temperatures [K].
 !   SM:
-!      Retrieved soil moisture. H(x) is the mean liquid volumetric soil
-!      moisture in the upper 5 cm.
+!      Retrieved volumetric soil moisture [m3/m3]. 
 !
 ! HISTORY:
 !   Lu Li, 05/2026: First implementation
@@ -44,9 +37,7 @@ MODULE MOD_DA_Source_PM
    USE MOD_LandPatch
    USE MOD_Block
    USE MOD_Namelist
-   USE MOD_NetCDFSerial
    USE MOD_SPMD_Task
-   USE MOD_TimeManager
    USE MOD_DA_Type_Grid
    USE MOD_DA_Operator_EM
    USE MOD_DA_Vars_TimeVars
@@ -65,9 +56,9 @@ MODULE MOD_DA_Source_PM
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => Source_PM_init         ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => Source_PM_forward      ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                   :: clear      => Source_PM_clear        ! Clear current observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => PM_init         ! Initialize the observation reader and grid mapping
+      procedure, PUBLIC                   :: forward    => PM_forward      ! Compute patch H(x) and map it to observation locations
+      procedure, PUBLIC                   :: clear      => PM_clear        ! Clear current observations and H(x), retaining the mapping
 
    END type PM_type
 
@@ -99,10 +90,10 @@ MODULE MOD_DA_Source_PM
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => Source_PM_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => Source_PM_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => Source_PM_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                   :: clear      => Source_PM_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                   :: init       => PM_set_init     ! Initialize all observation streams
+      procedure, PUBLIC                   :: concat     => PM_set_concat   ! Combine observations and matching H(x) in stream order
+      procedure, PUBLIC                   :: forward    => PM_set_forward  ! Run forward calculations for all streams and combine their records
+      procedure, PUBLIC                   :: clear      => PM_set_clear    ! Clear current observations and H(x), retaining stream configurations
 
    END type PM_set_type
 
@@ -112,7 +103,7 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_init(this, source_name, sensor_name, var_name, fghz, istream)
+   SUBROUTINE PM_init(this, source_name, sensor_name, var_name, fghz, istream)
 
 !-----------------------------------------------------------------------------
       class(PM_type),      intent(inout)  :: this
@@ -125,11 +116,11 @@ CONTAINS
       CALL this%y%init(source_name, sensor_name, var_name, DEF_DA_OBS_RES(istream))
       this%fghz = fghz
 
-   END SUBROUTINE Source_PM_init
+   END SUBROUTINE PM_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_forward(this, idate, deltim)
+   SUBROUTINE PM_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(PM_type),     intent(inout)   :: this
@@ -138,18 +129,17 @@ CONTAINS
 
       type(block_data_real8_2d)           :: theta_wgrid                   ! Incidence angles on the observation grid
       type(pointer_real8_1d), allocatable :: theta_part(:)                 ! Incidence angles on patch-grid parts
-      logical,  allocatable               :: filter(:)                     ! Local patch mask used for mapping
+      logical, allocatable                :: filter(:)                     ! Local patch mask used for mapping
       real(r8)                            :: tb_part(2)                    ! Brightness temperatures of the current patch-grid intersection
       real(r8)                            :: sumarea(0:DEF_DA_ENS_NUM)     ! Valid part area for each member
       real(r8)                            :: area_obs                      ! Mapped patch area in one observation grid cell
       type(block_data_real8_2d)           :: area_wgrid                    ! Mapped patch area on obs world grid
       type(block_data_real8_3d)           :: hx_wgrid                      ! Ensemble H(x) mapped to obs world grid
-      integer,  allocatable               :: iloc(:)
-      integer,  allocatable               :: tmp_idx(:)
+      integer, allocatable                :: iloc(:)
+      integer, allocatable                :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
-      integer                             :: iobs, iens, np, ipart, ipol
-      integer                             :: ib, jb, il, jl
-      integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
+      integer                             :: iobs, iens, np, ipart, ipol, ib, jb, il, jl, ip
+      integer                             :: ndata, isrc, smesg(2), rmesg(2)
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
@@ -177,7 +167,7 @@ CONTAINS
       CALL this%y%mg2p%allocate_part(theta_part)
       CALL this%y%mg2p%grid2part(theta_wgrid, theta_part)
 
-      ! Compute part-level H(x), then area-average valid parts to patch space.
+      ! Compute part-level H(x), then area-average valid parts to patch.
       allocate(this%hx_model(0:DEF_DA_ENS_NUM, numpatch))
       this%hx_model = spval
 
@@ -187,8 +177,7 @@ CONTAINS
 
             SELECT CASE (trim(this%y%var_name))
 !-----------------------------------------------------------------------------
-! Level-1 brightness temperature observations from passive microwave
-! radiometers.
+! Level-1 brightness temperature observations from passive microwave radiometers.
 !-----------------------------------------------------------------------------
             CASE ('TB_H', 'TB_V')
                ipol = merge(2, 1, this%y%var_name == 'TB_V')
@@ -263,15 +252,14 @@ CONTAINS
             jb = this%y%grid%yblk(this%y%ii(iobs))
             il = this%y%grid%xloc(this%y%jj(iobs))
             jl = this%y%grid%yloc(this%y%ii(iobs))
-            IF (ib /= 0 .and. jb /= 0) THEN
-               IF (gblock%pio(ib,jb) == p_iam_glb) THEN
-                  area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
-                  IF (area_obs > 0 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
-                     ndata = ndata + 1
-                     iloc(ndata) = iobs
-                     this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
-                  ENDIF
-               ENDIF
+            IF (ib == 0 .or. jb == 0) CYCLE
+            IF (gblock%pio(ib,jb) /= p_iam_glb) CYCLE
+            area_obs = area_wgrid%blk(ib,jb)%val(il,jl)
+
+            IF (area_obs > 0.0_r8 .and. all(hx_wgrid%blk(ib,jb)%val(:,il,jl) /= spval)) THEN
+               ndata = ndata + 1
+               iloc(ndata) = iobs
+               this%hx_obs(ndata,:) = hx_wgrid%blk(ib,jb)%val(:,il,jl) / area_obs
             ENDIF
          ENDDO
 
@@ -315,11 +303,11 @@ CONTAINS
       CALL mpi_bcast(this%hx_obs, this%y%nobs*DEF_DA_ENS_NUM, MPI_REAL8, p_address_master, p_comm_glb, p_err)
 #endif
 
-   END SUBROUTINE Source_PM_forward
+   END SUBROUTINE PM_forward
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_clear(this)
+   SUBROUTINE PM_clear(this)
 
 !-----------------------------------------------------------------------------
       class(PM_type), intent(inout)       :: this
@@ -328,11 +316,11 @@ CONTAINS
       IF (allocated(this%hx_model)) deallocate(this%hx_model)
       IF (allocated(this%hx_obs  )) deallocate(this%hx_obs  )
 
-   END SUBROUTINE Source_PM_clear
+   END SUBROUTINE PM_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_set_init(this, configs)
+   SUBROUTINE PM_set_init(this, configs)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type),   intent(inout) :: this
@@ -343,25 +331,23 @@ CONTAINS
       CALL this%clear()
       IF (allocated(this%sensors)) deallocate(this%sensors)
       IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
-
-      this%nsensor = 0
-      IF (size(configs) == 0) return
+      this%nsensor = 0      
+      IF (size(configs) == 0) RETURN
 
       this%nsensor = size(configs)
-
-      allocate(this%cfgs(size(configs)))
-      allocate(this%sensors(size(configs)))
-      DO i = 1, size(configs)
-         this%cfgs(i) = configs(i)
+      allocate(this%cfgs(this%nsensor))
+      allocate(this%sensors(this%nsensor))
+      this%cfgs = configs
+      DO i = 1, this%nsensor
          CALL this%sensors(i)%init(this%cfgs(i)%source_name, &
             this%cfgs(i)%sensor_name, this%cfgs(i)%var_name, this%cfgs(i)%fghz, this%cfgs(i)%istream)
       ENDDO
 
-   END SUBROUTINE Source_PM_set_init
+   END SUBROUTINE PM_set_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_set_clear(this)
+   SUBROUTINE PM_set_clear(this)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type), intent(inout)   :: this
@@ -375,17 +361,17 @@ CONTAINS
       IF (allocated(this%sigma )) deallocate(this%sigma )
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
 
-      IF (.not. allocated(this%sensors)) return
+      IF (.not. allocated(this%sensors)) RETURN
 
       DO is = 1, this%nsensor
          CALL this%sensors(is)%clear()
       ENDDO
 
-   END SUBROUTINE Source_PM_set_clear
+   END SUBROUTINE PM_set_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_set_concat(this)
+   SUBROUTINE PM_set_concat(this)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type), intent(inout)   :: this
@@ -400,7 +386,6 @@ CONTAINS
       IF (allocated(this%hx_obs)) deallocate(this%hx_obs)
       IF (.not. allocated(this%sensors)) RETURN
 
-      ! Count observations with model equivalents and allocate combined arrays.
       DO is = 1, this%nsensor
          IF (this%sensors(is)%y%nobs == 0) CYCLE
          IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
@@ -414,7 +399,6 @@ CONTAINS
       allocate(this%sigma(this%nobs))
       allocate(this%hx_obs(this%nobs, DEF_DA_ENS_NUM))
 
-      ! Combine observations and H(x) in stream order.
       offset = 0
       DO is = 1, this%nsensor
          IF (.not. allocated(this%sensors(is)%hx_obs)) CYCLE
@@ -431,16 +415,16 @@ CONTAINS
          offset = offset + n
       ENDDO
 
-   END SUBROUTINE Source_PM_set_concat
+   END SUBROUTINE PM_set_concat
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Source_PM_set_forward(this, idate, deltim)
+   SUBROUTINE PM_set_forward(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(PM_set_type),  intent(inout)  :: this
-      integer,            intent(in)      :: idate(3)
-      real(r8),           intent(in)      :: deltim
+      integer,             intent(in)     :: idate(3)
+      real(r8),            intent(in)     :: deltim
 
       integer                             :: is
 !-----------------------------------------------------------------------------
@@ -452,7 +436,7 @@ CONTAINS
 
       IF (DEF_DA) CALL this%concat()
 
-   END SUBROUTINE Source_PM_set_forward
+   END SUBROUTINE PM_set_forward
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Source_PM

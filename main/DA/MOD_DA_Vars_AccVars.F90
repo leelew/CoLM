@@ -10,7 +10,6 @@ MODULE MOD_DA_Vars_AccVars
 !   are summed here, the history output procedure converts these sums to means.
 !
 ! HISTORY:
-!   Zhilong Fan, 10/2026
 !   Lu Li, Zhilong Fan, 11/2026: DA v1.0
 !-----------------------------------------------------------------------------
    USE MOD_Precision
@@ -51,8 +50,8 @@ MODULE MOD_DA_Vars_AccVars
    real(r8), allocatable      :: a_snowdp_f        (    :)  ! Sum of forecast ensemble-mean snow depth                 [m]
    real(r8), allocatable      :: a_snowdp_a        (    :)  ! Sum of snow depth after analysis                         [m]
 #ifdef GridRiverLakeFlow
-   real(r8), allocatable      :: a_discharge_ol    (    :)  ! Open-loop of the  discharge integral                     [m3]
-   real(r8), allocatable      :: acctime_ucat_ol   (    :)  ! Open-loop of the  routing duration                       [s]
+   real(r8), allocatable      :: a_discharge_ol    (    :)  ! Open-loop of the discharge integral                     [m3]
+   real(r8), allocatable      :: acctime_ucat_ol   (    :)  ! Open-loop of the routing duration                       [s]
    real(r8), allocatable      :: a_discharge_a     (    :)  ! Analysis discharge integral over the output interval     [m3]
    real(r8), allocatable      :: acctime_ucat_a    (    :)  ! Analysis routing duration over the output interval       [s]
 #endif
@@ -132,7 +131,7 @@ CONTAINS
    SUBROUTINE flush_DA_AccVars()
 
 !-----------------------------------------------------------------------------
-      IF (allocated(nac_obs          )) nac_obs           = 0.0
+      IF (allocated(nac_obs          )) nac_obs           = 0.0_r8
       IF (allocated(a_hx_ol          )) a_hx_ol           = spval
       IF (allocated(a_hx_f_ens       )) a_hx_f_ens        = spval
       IF (allocated(a_hx_a_ens       )) a_hx_a_ens        = spval
@@ -151,8 +150,8 @@ CONTAINS
 #ifdef GridRiverLakeFlow
       IF (allocated(a_discharge_ol   )) a_discharge_ol    = spval
       IF (allocated(acctime_ucat_ol  )) acctime_ucat_ol   = spval
-      IF (allocated(a_discharge_a    )) a_discharge_a     = 0.0
-      IF (allocated(acctime_ucat_a   )) acctime_ucat_a    = 0.0
+      IF (allocated(a_discharge_a    )) a_discharge_a     = 0.0_r8
+      IF (allocated(acctime_ucat_a   )) acctime_ucat_a    = 0.0_r8
 #endif
 
    END SUBROUTINE flush_DA_AccVars
@@ -164,7 +163,7 @@ CONTAINS
 !-----------------------------------------------------------------------------
       IF (p_is_worker) THEN
          IF (numpatch > 0) THEN
-            WHERE (hx_ol /= spval) nac_obs = nac_obs + 1.0
+            WHERE (hx_ol /= spval) nac_obs = nac_obs + 1.0_r8
             CALL acc_DA_hist(hx_ol,                   a_hx_ol          )
             CALL acc_DA_hist(hx_f_ens,                a_hx_f_ens       )
             CALL acc_DA_hist(hx_a_ens,                a_hx_a_ens       )
@@ -186,7 +185,7 @@ CONTAINS
    END SUBROUTINE accumulate_DA_AccVars
 
 !-----------------------------------------------------------------------------
-! WARNING (duplicated codes):
+! WARNING (duplicated code):
 !   Keep DA history definitions, accumulation, and output within DA modules
 !   without modifying the core model. Necessary utilities are included here
 !   to avoid circular module dependencies.
@@ -195,10 +194,9 @@ CONTAINS
 !   module that DA can use directly.
 !-----------------------------------------------------------------------------
 
-SUBROUTINE acc_DA_hist_1d(var, s)
+   SUBROUTINE acc_DA_hist_1d(var, s)
 
 !-----------------------------------------------------------------------------
-      IMPLICIT NONE
       real(r8), intent(in)    :: var(:)
       real(r8), intent(inout) :: s  (:)
 

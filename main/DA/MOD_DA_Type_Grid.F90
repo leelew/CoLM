@@ -9,9 +9,8 @@ MODULE MOD_DA_Type_Grid
 !   A grid_obs_type stores a fixed global aggregation grid, its area-weighted
 !   mapping to land patches, and per-timestep aggregated observation vectors.
 !
-!   Source-specific modules for passive microwave (PM), GNSS reflectometry
-!   (GNSS-R), and optical remote sensing (OPT) build on this type to 
-!   share storage and search logic.
+!   This type is used for passive microwave (PM), GNSS reflectometry
+!   (GNSS-R) and optical remote sensing (OPT) observations.
 !
 ! WORKFLOW:
 !   1. Init: Define a regular global grid from longitude/latitude intervals
@@ -19,29 +18,28 @@ MODULE MOD_DA_Type_Grid
 !   2. Read: Read and broadcast observation vectors, then select valid records
 !      within the current time step and model domain.
 !   3. Map: Locate records on the grid, sort occupied cell indices, and
-!      average each group into one observation. Empty cells remain absent.
+!      average each group into one observation. 
 !   4. Clear: Release current vectors while retaining the grid and mapping.
 !
 ! FILE CONVENTIONS:
 !   Files are located under <DEF_DA_OBS_DIR>/<sensor>/.
 !
-!   <var_name>_YYYY_MM_DD_HH.nc contains 'latitude', 'longitude', 'time',
-!   <var_name>, 'sigma', and 'theta' vectors. Coordinates are in degrees;
-!   time is seconds since the beginning of the UTC day, and theta is radians.
-!   Grid indices ii/jj are calculated internally; no grid.nc is required.
+!   <var_name>_YYYY_MM_DD_HH.nc contains:
+!     - latitude/longitude: observation coordinates in degrees.
+!     - time: seconds since 00:00 UTC of the date encoded in the file name.
+!     - <var_name>: observed quantity.
+!     - sigma: observation-error standard deviation.
+!     - theta: satellite incidence angle in radians.
 !
 ! SUPPORTED:
 !   +--------+----------+----------------------+----------------------------+
 !   | Source | Variable | Assimilated state    | Example datasets           |
 !   +--------+----------+----------------------+----------------------------+
-!   | PM     | TB_H     | Soil moisture, soil  | SMAP L1C, FY3D MWRI,       |
-!   |        | TB_V     | temperature, snow    | AMSR-E.                    |
-!   |        |          | variables            |                            |
+!   | PM     | TB_H     | Soil moisture        | SMAP L1C, FY3D MWRI,       |
+!   |        | TB_V     | Soil temperature     | AMSR-E.                    |
 !   +--------+----------+----------------------+----------------------------+
 !   | PM     | SM       | Soil moisture        | SMAP L2 SM, SMOS L2 SM,    |
 !   |        |          |                      | AMSR2 SM                   |
-!   +--------+----------+----------------------+----------------------------+
-!   | GNSS   | DDM      | Soil moisture        | FY3E, CYGNSS               |
 !   +--------+----------+----------------------+----------------------------+
 !   | OPT    | fSCA     | Snow depth           | MODIS, VIIRS, FY3F         |
 !   +--------+----------+----------------------+----------------------------+
@@ -76,7 +74,7 @@ MODULE MOD_DA_Type_Grid
       integer                               :: nobs                     ! Number of occupied cells in the current time window
       real(r8), allocatable                 :: lat(:)                   ! Latitude of each occupied cell center [deg]
       real(r8), allocatable                 :: lon(:)                   ! Longitude of each occupied cell center [deg]
-      real(r8), allocatable                 :: time(:)                  ! Mean observation time [s since begin of UTC day]
+      real(r8), allocatable                 :: time(:)                  ! Seconds since 00:00 UTC of the file date
       real(r8), allocatable                 :: y(:)                     ! Observed value
       real(r8), allocatable                 :: sigma(:)                 ! Observation error standard deviation
       real(r8), allocatable                 :: theta(:)                 ! Incidence angle for each obs point [rad]
@@ -85,10 +83,10 @@ MODULE MOD_DA_Type_Grid
 
    CONTAINS
 
-      procedure, PUBLIC                     :: init  => Type_Grid_init   ! Initialize the obs type (grid info, mapping, etc.)
-      procedure, PUBLIC                     :: read  => Type_Grid_read   ! Read obs data for this time step (from file)
-      procedure, PRIVATE                    :: map   => Type_Grid_map    ! Locate and combine observations on the grid
-      procedure, PUBLIC                     :: clear => Type_Grid_clear  ! Clear obs data for this time step (keep init info)
+      procedure, PUBLIC                     :: init  => grid_obs_init   ! Initialize the obs type (grid info, mapping, etc.)
+      procedure, PUBLIC                     :: read  => grid_obs_read   ! Read obs data for this time step (from file)
+      procedure, PRIVATE                    :: map   => grid_obs_map    ! Locate and combine observations on the grid
+      procedure, PUBLIC                     :: clear => grid_obs_clear  ! Clear obs data for this time step (keep init info)
 
    END type grid_obs_type
 
@@ -98,15 +96,14 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_init(this, source_name, sensor_name, var_name, res)
+   SUBROUTINE grid_obs_init(this, source_name, sensor_name, var_name, res)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type),  intent(inout)  :: this
       character(len=*),      intent(in)     :: source_name
       character(len=*),      intent(in)     :: sensor_name
       character(len=*),      intent(in)     :: var_name
-
-      real(r8),             intent(in)      :: res                      
+      real(r8),              intent(in)     :: res                      
 !-----------------------------------------------------------------------------
       this%source_name = source_name
       this%sensor_name = sensor_name
@@ -116,14 +113,14 @@ CONTAINS
       CALL this%grid%define_by_res(res, res)
       CALL this%mg2p%build_arealweighted(this%grid, landpatch)
 
-   END SUBROUTINE Type_Grid_init
+   END SUBROUTINE grid_obs_init
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_clear(this)
+   SUBROUTINE grid_obs_clear(this)
 
 !-----------------------------------------------------------------------------
-      class(grid_obs_type),   intent(inout) :: this
+      class(grid_obs_type), intent(inout)   :: this
 !-----------------------------------------------------------------------------
       IF (allocated(this%lat  )) deallocate(this%lat  )
       IF (allocated(this%lon  )) deallocate(this%lon  )
@@ -135,19 +132,19 @@ CONTAINS
       IF (allocated(this%jj   )) deallocate(this%jj   )
       this%nobs = 0
 
-   END SUBROUTINE Type_Grid_clear
+   END SUBROUTINE grid_obs_clear
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_read(this, idate, deltim)
+   SUBROUTINE grid_obs_read(this, idate, deltim)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type), intent(inout)   :: this
       integer,              intent(in)      :: idate(3)
       real(r8),             intent(in)      :: deltim
 
+      integer                               :: i                        
       integer                               :: sdate(3)                 ! Timestep start time adjusted to the beginning of step
-      integer                               :: i                        ! Observation index
       integer                               :: month, mday, hour        ! Calendar month, day of month, and UTC hour
       character(len=4)                      :: yearstr                  ! YYYY string for file name
       character(len=2)                      :: monthstr                 ! MM string for file name
@@ -194,7 +191,7 @@ CONTAINS
          allocate(valid(size(time)))
          valid = time >= sdate(3)          .and.  &
             time <  sdate(3) + deltim      .and.  &
-            lat  >= DEF_domain%edges      .and.  &
+            lat  >= DEF_domain%edges       .and.  &
             lat  <= DEF_domain%edgen
          DO i = 1, size(lon)
             valid(i) = valid(i) .and. lon_between_floor(lon(i),DEF_domain%edgew,DEF_domain%edgee)
@@ -236,11 +233,11 @@ CONTAINS
          ENDIF
       ENDIF
 
-   END SUBROUTINE Type_Grid_read
+   END SUBROUTINE grid_obs_read
 
 !-----------------------------------------------------------------------------
 
-   SUBROUTINE Type_Grid_map(this)
+   SUBROUTINE grid_obs_map(this)
 
 !-----------------------------------------------------------------------------
       class(grid_obs_type), intent(inout)   :: this
@@ -319,8 +316,7 @@ CONTAINS
 
       deallocate(grid_id, order, data)
 
-
-   END SUBROUTINE Type_Grid_map
+   END SUBROUTINE grid_obs_map
 
 !-----------------------------------------------------------------------------
 END MODULE MOD_DA_Type_Grid

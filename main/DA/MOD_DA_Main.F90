@@ -39,7 +39,7 @@ MODULE MOD_DA_Main
 !         observations.
 !      5. Manages ensemble states, forcing, fluxes, restart data, and
 !         diagnostic history within the DA modules. Supports open-loop H(x)
-!         simulation And optional analysis feedback for land-atmosphere
+!         simulation and optional analysis feedback for land-atmosphere
 !         coupling.
 !-----------------------------------------------------------------------------
    USE MOD_Precision
@@ -65,10 +65,10 @@ MODULE MOD_DA_Main
    SAVE
 
    logical :: use_assim_screen = .false.
-   logical :: use_assim_disc = .false.
-   logical :: use_assim_sm   = .false.
-   logical :: use_assim_st   = .false.
-   logical :: use_assim_snow = .false.
+   logical :: use_assim_disc   = .false.
+   logical :: use_assim_sm     = .false.
+   logical :: use_assim_st     = .false.
+   logical :: use_assim_snow   = .false.
 
 !-----------------------------------------------------------------------------
 
@@ -79,18 +79,18 @@ CONTAINS
    SUBROUTINE init_DA()
 
 !-----------------------------------------------------------------------------
-      use_assim_screen = any(DEF_DA_OBS_TARGET == 'T2M') .or. any(DEF_DA_OBS_TARGET == 'Q2M')
+      use_assim_screen = any(DEF_DA_OBS_TARGET == 'T2M' .or. DEF_DA_OBS_TARGET == 'Q2M')
 #ifdef GridRiverLakeFlow
-      use_assim_disc = DEF_DA
+      use_assim_disc   = DEF_DA
 #endif
-      use_assim_sm   = any(DEF_DA_OBS_TARGET == 'SM' )
-      use_assim_st   = any(DEF_DA_OBS_TARGET == 'ST' )
-      use_assim_snow = any(DEF_DA_OBS_TARGET == 'SNOW')
+      use_assim_sm     = any(DEF_DA_OBS_TARGET == 'SM'  )
+      use_assim_st     = any(DEF_DA_OBS_TARGET == 'ST'  )
+      use_assim_snow   = any(DEF_DA_OBS_TARGET == 'SNOW')
 
       IF (use_assim_screen) CALL init_DA_SCREEN()
-      IF (use_assim_sm) CALL init_DA_SM()
-      IF (use_assim_st) CALL init_DA_ST()
-      IF (use_assim_snow) CALL init_DA_SNOW()
+      IF (use_assim_sm)     CALL init_DA_SM()
+      IF (use_assim_st)     CALL init_DA_ST()
+      IF (use_assim_snow)   CALL init_DA_SNOW()
 
    END SUBROUTINE init_DA
 
@@ -127,11 +127,11 @@ CONTAINS
       ! Prepare H(x) diagnostics and apply enabled analyses.
       IF (.not. is_spinup) THEN
          IF (use_assim_screen) CALL run_DA_SCREEN(idate, deltim)
-         IF (use_assim_sm) CALL run_DA_SM(idate, deltim)
-         IF (use_assim_st) CALL run_DA_ST(idate, deltim)
-         IF (use_assim_snow) CALL run_DA_SNOW(idate, deltim)
+         IF (use_assim_sm)     CALL run_DA_SM(idate, deltim)
+         IF (use_assim_st)     CALL run_DA_ST(idate, deltim)
+         IF (use_assim_snow)   CALL run_DA_SNOW(idate, deltim)
 #ifdef GridRiverLakeFlow
-         IF (use_assim_disc) CALL run_DA_DISC(idate, deltim)
+         IF (use_assim_disc)   CALL run_DA_DISC(idate, deltim)
 #endif
       ENDIF
 
@@ -150,15 +150,15 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
       IF (use_assim_screen) CALL end_DA_SCREEN()
-      IF (use_assim_sm) CALL end_DA_SM()
-      IF (use_assim_st) CALL end_DA_ST()
-      IF (use_assim_snow) CALL end_DA_SNOW()
+      IF (use_assim_sm)     CALL end_DA_SM()
+      IF (use_assim_st)     CALL end_DA_ST()
+      IF (use_assim_snow)   CALL end_DA_SNOW()
 
       use_assim_screen = .false.
-      use_assim_sm   = .false.
-      use_assim_st   = .false.
-      use_assim_snow = .false.
-      use_assim_disc = .false.
+      use_assim_sm     = .false.
+      use_assim_st     = .false.
+      use_assim_snow   = .false.
+      use_assim_disc   = .false.
 
    END SUBROUTINE end_DA
 

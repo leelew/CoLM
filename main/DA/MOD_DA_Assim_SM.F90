@@ -8,7 +8,7 @@ MODULE MOD_DA_Assim_SM
 !
 ! WORKFLOW:
 !   1. Init: Select soil moisture observation streams from the namelist and
-!      initialize Data_SM with their configurations.
+!      initialize SM target with their configurations.
 !   2. Run: Prepare observations and forecast H(x), then save diagnostics. For
 !      assimilation, select nearby observations for each soil patch and apply
 !      LETKF to update liquid water in the upper two soil layers. Enforce
@@ -32,7 +32,7 @@ MODULE MOD_DA_Assim_SM
    USE MOD_DA_Vars_TimeInVars
    IMPLICIT NONE
 
-   type(SM_type)                        :: sm
+   type(SM_type), private              :: sm
 
 !-----------------------------------------------------------------------------
 
@@ -43,26 +43,19 @@ CONTAINS
    SUBROUTINE init_DA_SM()
 
 !-----------------------------------------------------------------------------
-      integer                           :: is, i, nsensor
+      integer                           :: i
       type(SM_config_type), allocatable :: configs(:)
 !-----------------------------------------------------------------------------
-      nsensor = count(DEF_DA_OBS_TARGET == 'SM')
-      IF (nsensor == 0) RETURN
-
-      allocate(configs(nsensor))
-      is = 0
-      DO i = 1, size(DEF_DA_OBS_TARGET)
-         IF (trim(DEF_DA_OBS_TARGET(i)) == 'SM') THEN
-            is = is + 1
-            configs(is)%source_name = DEF_DA_OBS_SOURCE(i)
-            configs(is)%sensor_name = DEF_DA_OBS_SENSOR(i)
-            configs(is)%var_name    = DEF_DA_OBS_VAR(i)
-            configs(is)%fghz        = DEF_DA_OBS_FGHZ(i)
-            configs(is)%istream     = i
-         ENDIF
+      allocate(configs(size(DEF_DA_OBS_TARGET)))
+      DO i = 1, size(configs)
+         configs(i)%source_name = DEF_DA_OBS_SOURCE(i)
+         configs(i)%sensor_name = DEF_DA_OBS_SENSOR(i)
+         configs(i)%var_name    = DEF_DA_OBS_VAR(i)
+         configs(i)%fghz        = DEF_DA_OBS_FGHZ(i)
+         configs(i)%istream     = i
       ENDDO
 
-      CALL sm%init(configs)
+      CALL sm%init(pack(configs, DEF_DA_OBS_TARGET == 'SM'))
 
       deallocate(configs)
 
@@ -77,9 +70,9 @@ CONTAINS
       real(r8), intent(in)              :: deltim
 
       integer                           :: np, il
-      integer                           :: nobs_p                                 ! Number of observations selected for the target patch
+      integer                           :: nobs_p                                 ! Number of selected observations
       real(r8), allocatable             :: y_p(:)                                 ! Selected observation values
-      real(r8), allocatable             :: hx_p(:,:)                              ! Forecast ensemble H(x) at selected observation locations
+      real(r8), allocatable             :: hx_p(:,:)                              ! Forecast ensemble H(x) at selected locations
       real(r8), allocatable             :: r_p(:)                                 ! Localized observation error variances
       real(r8)                          :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)  ! LETKF ensemble transform matrix
       real(r8)                          :: state_f(2, DEF_DA_ENS_NUM)             ! Forecast soil liquid water [kg/m2]

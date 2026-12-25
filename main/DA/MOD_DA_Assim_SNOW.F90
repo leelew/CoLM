@@ -8,12 +8,11 @@ MODULE MOD_DA_Assim_SNOW
 !
 ! WORKFLOW:
 !   1. Init: Select snow observation streams from the namelist and initialize
-!      Data_SNOW with their configurations.
+!      SNOW target with their configurations.
 !   2. Run: Prepare observations and forecast H(x), then save diagnostics. For
 !      assimilation, select nearby observations for each supported patch and
 !      apply LETKF to update snow depth. Reconstruct snow layers and adjust
-!      aquifer storage for the change in snow water equivalent. Recompute H(x)
-!      and save analysis diagnostics.
+!      aquifer storage for the change in snow water equivalent.
 !   3. End: Release observation data and stream configurations.
 !
 ! HISTORY:
@@ -25,16 +24,16 @@ MODULE MOD_DA_Assim_SNOW
    USE MOD_LandPatch
    USE MOD_Namelist
    USE MOD_SPMD_Task
-   USE MOD_Const_Physical, ONLY: tfrz
-   USE MOD_Vars_1DForcing, ONLY: forc_us, forc_vs
-   USE MOD_RainSnowTemp, ONLY: NewSnowBulkDensity
+   USE MOD_Const_Physical, only: tfrz
+   USE MOD_Vars_1DForcing, only: forc_us, forc_vs
+   USE MOD_RainSnowTemp, only: NewSnowBulkDensity
+   USE MOD_SnowLayersCombineDivide
    USE MOD_DA_Target_SNOW
    USE MOD_DA_EnKF
    USE MOD_DA_Vars_TimeVars
-   USE MOD_SnowLayersCombineDivide
    IMPLICIT NONE
 
-   type(SNOW_type)                        :: snow
+   type(SNOW_type), private            :: snow
 
 !-----------------------------------------------------------------------------
 
@@ -45,25 +44,18 @@ CONTAINS
    SUBROUTINE init_DA_SNOW()
 
 !-----------------------------------------------------------------------------
-      integer                             :: is, i, nsensor
-      type(Snow_config_type), allocatable :: configs(:)
+      integer                             :: i
+      type(SNOW_config_type), allocatable :: configs(:)
 !-----------------------------------------------------------------------------
-      nsensor = count(DEF_DA_OBS_TARGET == 'SNOW')
-      IF (nsensor == 0) RETURN
-
-      allocate(configs(nsensor))
-      is = 0
-      DO i = 1, size(DEF_DA_OBS_TARGET)
-         IF (trim(DEF_DA_OBS_TARGET(i)) == 'SNOW') THEN
-            is = is + 1
-            configs(is)%source_name = DEF_DA_OBS_SOURCE(i)
-            configs(is)%sensor_name = DEF_DA_OBS_SENSOR(i)
-            configs(is)%var_name    = DEF_DA_OBS_VAR(i)
-            configs(is)%istream     = i
-         ENDIF
+      allocate(configs(size(DEF_DA_OBS_TARGET)))
+      DO i = 1, size(configs)
+         configs(i)%source_name = DEF_DA_OBS_SOURCE(i)
+         configs(i)%sensor_name = DEF_DA_OBS_SENSOR(i)
+         configs(i)%var_name    = DEF_DA_OBS_VAR(i)
+         configs(i)%istream     = i
       ENDDO
 
-      CALL snow%init(configs)
+      CALL snow%init(pack(configs, DEF_DA_OBS_TARGET == 'SNOW'))
 
       deallocate(configs)
 
@@ -79,9 +71,9 @@ CONTAINS
 
       integer, parameter                  :: lb = maxsnl + 1
       integer                             :: np, iens, snl
-      integer                             :: nobs_p                                 ! Number of observations selected for the target patch
+      integer                             :: nobs_p                                 ! Number of selected observations
       real(r8), allocatable               :: y_p(:)                                 ! Selected observation values
-      real(r8), allocatable               :: hx_p(:,:)                              ! Forecast ensemble H(x) at selected observation locations
+      real(r8), allocatable               :: hx_p(:,:)                              ! Forecast ensemble H(x) at selected locations
       real(r8), allocatable               :: r_p(:)                                 ! Localized observation error variances
       real(r8)                            :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)  ! LETKF ensemble transform matrix
       real(r8)                            :: state_f(DEF_DA_ENS_NUM)                ! Forecast snow depth [m]
@@ -89,7 +81,7 @@ CONTAINS
       real(r8)                            :: scv_a                                  ! Analysis snow water equivalent [kg/m2]
       real(r8)                            :: rho_snow                               ! Fresh snow density [kg/m3]
       real(r8)                            :: z_snow(lb:1)
-      real(r8)                            :: dz_snow(lb:1)            
+      real(r8)                            :: dz_snow(lb:1)
       real(r8)                            :: zi_snow(lb-1:1)                        ! Interface depths [m]
 !-----------------------------------------------------------------------------
       ! Prepare observations and forecast H(x).
@@ -133,7 +125,7 @@ CONTAINS
                   ENDIF
 
                   ! Initialize the first layer as dry snow at a depth of 1 cm or more.
-                  ! NOTE: Without explicit layers, scv stores the SWE and snow-layer ice 
+                  ! NOTE: Without explicit layers, scv stores the SWE and snow-layer ice
                   !       and liquid water remain zero.
                   IF (state_a(iens) >= 0.01_r8) THEN
                      snl = -1
@@ -196,13 +188,16 @@ CONTAINS
 
 !-----------------------------------------------------------------------------
       CALL snow%clear()
-      IF (allocated(snow%cfgs       )) deallocate(snow%cfgs       )
-      IF (allocated(snow%opt%sensors)) deallocate(snow%opt%sensors)
-      IF (allocated(snow%opt%cfgs   )) deallocate(snow%opt%cfgs   )
-      snow%site = SITE_set_type()
+      IF (allocated(snow%cfgs        )) deallocate(snow%cfgs        )
+      IF (allocated(snow%opt%sensors )) deallocate(snow%opt%sensors )
+      IF (allocated(snow%opt%cfgs    )) deallocate(snow%opt%cfgs    )
+      IF (allocated(snow%site%sensors)) deallocate(snow%site%sensors)
+      IF (allocated(snow%site%cfgs   )) deallocate(snow%site%cfgs   )
 
       snow%opt%nsensor = 0
+      snow%site%nsensor = 0
       snow%use_opt = .false.
+      snow%use_site = .false.
 
    END SUBROUTINE end_DA_SNOW
 

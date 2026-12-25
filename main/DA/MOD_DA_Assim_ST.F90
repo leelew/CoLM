@@ -8,12 +8,10 @@ MODULE MOD_DA_Assim_ST
 !
 ! WORKFLOW:
 !   1. Init: Select soil temperature observation streams from the namelist and
-!      initialize Data_ST with their configurations.
+!      initialize ST target with their configurations.
 !   2. Run: Prepare observations and forecast H(x), then save diagnostics. For
 !      assimilation, select nearby observations for each soil patch and apply
-!      LETKF to update temperature in the upper two soil layers. Limit
-!      temperature increments to +/-20 K. Recompute H(x) and save analysis
-!      diagnostics.
+!      LETKF to update temperature in the upper two soil layers.
 !   3. End: Release observation data and stream configurations.
 !
 ! HISTORY:
@@ -31,7 +29,7 @@ MODULE MOD_DA_Assim_ST
    USE MOD_DA_Vars_TimeVars
    IMPLICIT NONE
 
-   type(ST_type)                        :: st
+   type(ST_type), private              :: st
 
 !-----------------------------------------------------------------------------
 
@@ -42,26 +40,19 @@ CONTAINS
    SUBROUTINE init_DA_ST()
 
 !-----------------------------------------------------------------------------
-      integer                           :: is, i, nsensor
+      integer                           :: i
       type(ST_config_type), allocatable :: configs(:)
 !-----------------------------------------------------------------------------
-      nsensor = count(DEF_DA_OBS_TARGET == 'ST')
-      IF (nsensor == 0) RETURN
-
-      allocate(configs(nsensor))
-      is = 0
-      DO i = 1, size(DEF_DA_OBS_TARGET)
-         IF (trim(DEF_DA_OBS_TARGET(i)) == 'ST') THEN
-            is = is + 1
-            configs(is)%source_name = DEF_DA_OBS_SOURCE(i)
-            configs(is)%sensor_name = DEF_DA_OBS_SENSOR(i)
-            configs(is)%var_name    = DEF_DA_OBS_VAR(i)
-            configs(is)%fghz        = DEF_DA_OBS_FGHZ(i)
-            configs(is)%istream     = i
-         ENDIF
+      allocate(configs(size(DEF_DA_OBS_TARGET)))
+      DO i = 1, size(configs)
+         configs(i)%source_name = DEF_DA_OBS_SOURCE(i)
+         configs(i)%sensor_name = DEF_DA_OBS_SENSOR(i)
+         configs(i)%var_name    = DEF_DA_OBS_VAR(i)
+         configs(i)%fghz        = DEF_DA_OBS_FGHZ(i)
+         configs(i)%istream     = i
       ENDDO
 
-      CALL st%init(configs)
+      CALL st%init(pack(configs, DEF_DA_OBS_TARGET == 'ST'))
 
       deallocate(configs)
 
@@ -76,11 +67,11 @@ CONTAINS
       real(r8), intent(in)              :: deltim
 
       integer                           :: np
-      integer                           :: nobs_p 
-      real(r8), allocatable             :: y_p(:) 
-      real(r8), allocatable             :: hx_p(:,:) 
-      real(r8), allocatable             :: r_p(:) 
-      real(r8)                          :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM) 
+      integer                           :: nobs_p
+      real(r8), allocatable             :: y_p(:)
+      real(r8), allocatable             :: hx_p(:,:)
+      real(r8), allocatable             :: r_p(:)
+      real(r8)                          :: trans(DEF_DA_ENS_NUM, DEF_DA_ENS_NUM)
       real(r8)                          :: state_f(2, DEF_DA_ENS_NUM)
       real(r8)                          :: state_a(2, DEF_DA_ENS_NUM)
 !-----------------------------------------------------------------------------

@@ -655,8 +655,8 @@ MODULE MOD_Namelist
    character(len=16)  :: DEF_DA_OBS_SENSOR(10)     = ''
    character(len=16)  :: DEF_DA_OBS_VAR(10)        = ''
    character(len=16)  :: DEF_DA_OBS_TARGET(10)     = ''
-   real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 1.4
-   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.1_r8
+   real(r8)           :: DEF_DA_OBS_FGHZ(10)       = 0.0
+   real(r8)           :: DEF_DA_OBS_RES(10)        = 0.0
 
    integer            :: DEF_DA_ENS_NUM            = 20
    logical            :: DEF_DA_ENS_SM             = .false.
@@ -673,9 +673,9 @@ MODULE MOD_Namelist
    real(r8)           :: DEF_DA_ASSIM_ST_DRES      = 0.4
    real(r8)           :: DEF_DA_ASSIM_ST_LOCR      = 40.0
    real(r8)           :: DEF_DA_ASSIM_ST_INFL      = 1.0
-   real(r8)           :: DEF_DA_ASSIM_TQ_DRES      = 0.4
-   real(r8)           :: DEF_DA_ASSIM_TQ_LOCR      = 40.0
-   real(r8)           :: DEF_DA_ASSIM_TQ_INFL      = 1.0
+   real(r8)           :: DEF_DA_ASSIM_SCREEN_DRES  = 0.4
+   real(r8)           :: DEF_DA_ASSIM_SCREEN_LOCR  = 40.0
+   real(r8)           :: DEF_DA_ASSIM_SCREEN_INFL  = 1.0
    real(r8)           :: DEF_DA_ASSIM_SNOW_DRES    = 0.4
    real(r8)           :: DEF_DA_ASSIM_SNOW_LOCR    = 40.0
    real(r8)           :: DEF_DA_ASSIM_SNOW_INFL    = 1.0
@@ -1557,9 +1557,9 @@ CONTAINS
       DEF_DA_ASSIM_ST_DRES,                   &
       DEF_DA_ASSIM_ST_LOCR,                   &
       DEF_DA_ASSIM_ST_INFL,                   &
-      DEF_DA_ASSIM_TQ_DRES,                   &
-      DEF_DA_ASSIM_TQ_LOCR,                   &
-      DEF_DA_ASSIM_TQ_INFL,                   &
+      DEF_DA_ASSIM_SCREEN_DRES,               &
+      DEF_DA_ASSIM_SCREEN_LOCR,               &
+      DEF_DA_ASSIM_SCREEN_INFL,               &
       DEF_DA_ASSIM_SNOW_DRES,                 &
       DEF_DA_ASSIM_SNOW_LOCR,                 &
       DEF_DA_ASSIM_SNOW_INFL,                 &
@@ -1690,6 +1690,19 @@ CONTAINS
                (DEF_DA_OBS_TARGET == 'T2M' .or. DEF_DA_OBS_TARGET == 'Q2M'))) &
                CALL CoLM_Stop('ANATQ requires at least one T2M or Q2M station stream.')
          ENDIF
+
+         ! PM/OPT observation operators require a positive aggregation grid spacing.
+         IF (any((DEF_DA_OBS_SOURCE(1:nstream) == 'PM' .or. &
+            DEF_DA_OBS_SOURCE(1:nstream) == 'OPT') .and. &
+            DEF_DA_OBS_RES(1:nstream) <= 0.0_r8)) &
+            CALL CoLM_Stop('PM and OPT observations require DEF_DA_OBS_RES > 0.')
+
+         ! PM brightness-temperature observations require a sensor frequency.
+         IF (any(DEF_DA_OBS_SOURCE(1:nstream) == 'PM' .and. &
+            (DEF_DA_OBS_VAR(1:nstream) == 'TB_H' .or. &
+            DEF_DA_OBS_VAR(1:nstream) == 'TB_V') .and. &
+            DEF_DA_OBS_FGHZ(1:nstream) <= 0.0_r8)) &
+            CALL CoLM_Stop('PM brightness-temperature observations require DEF_DA_OBS_FGHZ > 0.')
 #endif
 
          IF (DEF_UnitCatchment_regional) THEN
@@ -2401,9 +2414,9 @@ ENDIF
       CALL mpi_bcast (DEF_DA_ASSIM_ST_DRES                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_ST_LOCR                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_ST_INFL                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
-      CALL mpi_bcast (DEF_DA_ASSIM_TQ_DRES                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
-      CALL mpi_bcast (DEF_DA_ASSIM_TQ_LOCR                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
-      CALL mpi_bcast (DEF_DA_ASSIM_TQ_INFL                   ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ASSIM_SCREEN_DRES               ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ASSIM_SCREEN_LOCR               ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
+      CALL mpi_bcast (DEF_DA_ASSIM_SCREEN_INFL               ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SNOW_DRES                 ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SNOW_LOCR                 ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
       CALL mpi_bcast (DEF_DA_ASSIM_SNOW_INFL                 ,1   ,mpi_real8     ,p_address_master ,p_comm_glb ,p_err)
