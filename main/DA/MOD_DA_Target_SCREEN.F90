@@ -43,7 +43,7 @@ MODULE MOD_DA_Target_SCREEN
 
       type(SCREEN_config_type), allocatable :: cfgs(:)                           ! Observation stream configurations
 
-      logical                               :: use_site = .false.                 ! Include site observations
+      logical                               :: use_site = .false.                ! Include site observations
 
       real(r8)                              :: dres                              ! Observation search half-width [degrees]
       real(r8)                              :: locr                              ! Gaussian localization length scale [km]
