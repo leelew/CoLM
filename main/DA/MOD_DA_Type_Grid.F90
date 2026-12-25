@@ -83,10 +83,10 @@ MODULE MOD_DA_Type_Grid
 
    CONTAINS
 
-      procedure, PUBLIC                     :: init  => grid_obs_init   ! Initialize the obs type (grid info, mapping, etc.)
-      procedure, PUBLIC                     :: read  => grid_obs_read   ! Read obs data for this time step (from file)
-      procedure, PRIVATE                    :: map   => grid_obs_map    ! Locate and combine observations on the grid
-      procedure, PUBLIC                     :: clear => grid_obs_clear  ! Clear obs data for this time step (keep init info)
+      procedure, PUBLIC                     :: init  => grid_obs_init   
+      procedure, PUBLIC                     :: read  => grid_obs_read   
+      procedure, PRIVATE                    :: map   => grid_obs_map    
+      procedure, PUBLIC                     :: clear => grid_obs_clear  
 
    END type grid_obs_type
 

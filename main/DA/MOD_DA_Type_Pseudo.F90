@@ -53,8 +53,8 @@ MODULE MOD_DA_Type_Pseudo
 
    CONTAINS
 
-      procedure, PUBLIC                     :: read  => pseudo_obs_read   ! Gather and broadcast selected patch observations
-      procedure, PUBLIC                     :: clear => pseudo_obs_clear  ! Deallocate observation arrays and reset the record count
+      procedure, PUBLIC                     :: read  => pseudo_obs_read  
+      procedure, PUBLIC                     :: clear => pseudo_obs_clear  
 
    END type pseudo_obs_type
 

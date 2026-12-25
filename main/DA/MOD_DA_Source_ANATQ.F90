@@ -51,8 +51,8 @@ MODULE MOD_DA_Source_ANATQ
 
    CONTAINS
 
-      procedure, PUBLIC                   :: forward => ANATQ_forward      ! Construct and combine both variable groups
-      procedure, PUBLIC                   :: clear   => ANATQ_clear        ! Clear current pseudo-observations and H(x)
+      procedure, PUBLIC                   :: forward => ANATQ_forward      
+      procedure, PUBLIC                   :: clear   => ANATQ_clear        
 
    END type ANATQ_type
 
