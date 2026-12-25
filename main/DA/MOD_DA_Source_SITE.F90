@@ -87,10 +87,10 @@ MODULE MOD_DA_Source_SITE
 
    CONTAINS
 
-      procedure, PUBLIC                        :: init       => SITE_set_init     ! Initialize all observation streams
-      procedure, PUBLIC                        :: concat     => SITE_set_concat   ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                        :: forward    => SITE_set_forward  ! Run forward calculations for all streams and combine their records
-      procedure, PUBLIC                        :: clear      => SITE_set_clear    ! Clear current observations and H(x), retaining stream configurations
+      procedure, PUBLIC                        :: init       => SITE_set_init     
+      procedure, PUBLIC                        :: concat     => SITE_set_concat   
+      procedure, PUBLIC                        :: forward    => SITE_set_forward  
+      procedure, PUBLIC                        :: clear      => SITE_set_clear    
 
    END type SITE_set_type
 

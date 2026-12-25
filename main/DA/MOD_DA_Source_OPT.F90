@@ -47,9 +47,9 @@ MODULE MOD_DA_Source_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => OPT_init        ! Initialize the observation reader and grid mapping
-      procedure, PUBLIC                   :: forward    => OPT_forward     ! Compute patch H(x) and map it to observation locations
-      procedure, PUBLIC                   :: clear      => OPT_clear       ! Clear observations and H(x), retaining the mapping
+      procedure, PUBLIC                   :: init       => OPT_init        
+      procedure, PUBLIC                   :: forward    => OPT_forward     
+      procedure, PUBLIC                   :: clear      => OPT_clear       
 
    END type OPT_type
 
@@ -80,10 +80,10 @@ MODULE MOD_DA_Source_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => OPT_set_init    ! Initialize all observation streams
-      procedure, PUBLIC                   :: concat     => OPT_set_concat  ! Combine observations and matching H(x) in stream order
-      procedure, PUBLIC                   :: forward    => OPT_set_forward ! Run all streams and combine their records
-      procedure, PUBLIC                   :: clear      => OPT_set_clear   ! Clear observations and H(x), retaining configurations
+      procedure, PUBLIC                   :: init       => OPT_set_init    
+      procedure, PUBLIC                   :: concat     => OPT_set_concat  
+      procedure, PUBLIC                   :: forward    => OPT_set_forward 
+      procedure, PUBLIC                   :: clear      => OPT_set_clear   
 
    END type OPT_set_type
 

@@ -75,10 +75,10 @@ MODULE MOD_DA_Type_Site
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init   => site_obs_init   ! Store observation stream configuration
-      procedure, PUBLIC                   :: read   => site_obs_read   ! Read and map current observations
-      procedure, PRIVATE                  :: map    => site_obs_map    ! Locate observations on local patches
-      procedure, PUBLIC                   :: clear  => site_obs_clear  ! Clear current observations and mapping
+      procedure, PUBLIC                   :: init   => site_obs_init   
+      procedure, PUBLIC                   :: read   => site_obs_read   
+      procedure, PRIVATE                  :: map    => site_obs_map    
+      procedure, PUBLIC                   :: clear  => site_obs_clear  
 
    END type site_obs_type
 
