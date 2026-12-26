@@ -124,7 +124,7 @@ CONTAINS
       integer, allocatable                :: tmp_idx(:)
       real(r8), allocatable               :: tmp_data(:,:)
       integer                             :: ib, jb, il, jl
-      integer                             :: ip, ndata, isrc, smesg(2), rmesg(2)
+      integer                             :: ip, np, iens, iobs, ndata, isrc, smesg(2), rmesg(2)
 !-----------------------------------------------------------------------------
       CALL this%clear()
 
