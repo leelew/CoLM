@@ -215,6 +215,8 @@ CONTAINS
          initialized = .true.
       ENDIF
 
+      IF (.not. DEF_DA) RETURN
+
       ! Calculate AR(1) parameters
       dt = deltim/3600
       phi_forc = exp(-dt/tau_forc)
