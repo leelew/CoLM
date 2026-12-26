@@ -114,8 +114,8 @@ CONTAINS
          CALL save_member(0)
 
          ! Generate ensemble members
+         CALL ensemble(deltim)
          IF (DEF_DA) THEN
-            CALL ensemble(deltim)
             DO i = 1, DEF_DA_ENS_NUM
                CALL load_member(i)
                CALL CoLMDRIVER(idate, deltim, dolai, doalb, dosst, oro)
