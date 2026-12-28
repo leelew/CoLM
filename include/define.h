@@ -95,7 +95,7 @@
 #undef LULCC
 
 ! 9. If defined, data assimilation is used.
-#undef DataAssimilation
+#define DataAssimilation
 #if (defined DataAssimilation)
 #define LULC_IGBP
 #undef LULC_USGS
