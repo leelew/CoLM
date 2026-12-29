@@ -19,7 +19,7 @@ MODULE MOD_DA_Source_OPT
 !
 ! SUPPORTED:
 !   fSCA:
-!      Retrieved fractional snow-covered area [0-1]. 
+!      Retrieved fractional snow-covered area [0-1].
 !
 ! HISTORY:
 !   Zhuo Wang, 11/2026: Snow observation module development and refactoring.
@@ -47,9 +47,9 @@ MODULE MOD_DA_Source_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => OPT_init        
-      procedure, PUBLIC                   :: forward    => OPT_forward     
-      procedure, PUBLIC                   :: clear      => OPT_clear       
+      procedure, PUBLIC                   :: init       => OPT_init
+      procedure, PUBLIC                   :: forward    => OPT_forward
+      procedure, PUBLIC                   :: clear      => OPT_clear
 
    END type OPT_type
 
@@ -80,10 +80,10 @@ MODULE MOD_DA_Source_OPT
 
    CONTAINS
 
-      procedure, PUBLIC                   :: init       => OPT_set_init    
-      procedure, PUBLIC                   :: concat     => OPT_set_concat  
-      procedure, PUBLIC                   :: forward    => OPT_set_forward 
-      procedure, PUBLIC                   :: clear      => OPT_set_clear   
+      procedure, PUBLIC                   :: init       => OPT_set_init
+      procedure, PUBLIC                   :: concat     => OPT_set_concat
+      procedure, PUBLIC                   :: forward    => OPT_set_forward
+      procedure, PUBLIC                   :: clear      => OPT_set_clear
 
    END type OPT_set_type
 
@@ -266,7 +266,7 @@ CONTAINS
       CALL this%clear()
       IF (allocated(this%sensors)) deallocate(this%sensors)
       IF (allocated(this%cfgs   )) deallocate(this%cfgs   )
-      this%nsensor = 0      
+      this%nsensor = 0
       IF (size(configs) == 0) RETURN
 
       this%nsensor = size(configs)

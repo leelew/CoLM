@@ -72,7 +72,7 @@ CONTAINS
       snowdp = snowdp + dz_snowf*deltim
       scv = scv + pg_snow*deltim              ! snow water equivalent (mm)
 
-      IF(patchtype==2 .and. t_grnd>tfrz)THEN  ! snowfall on warmer wetland
+      IF(patchtype==2 .and. t_grnd>tfrz .and. snl==0)THEN  ! snowfall on warmer wetland
          IF (present(wetwat) .and. DEF_USE_VariablySaturatedFlow) THEN
             wetwat = wetwat + scv
          ENDIF

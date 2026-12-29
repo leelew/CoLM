@@ -877,7 +877,7 @@ CONTAINS
 
             ! Reconcile bulk snow storage with the ensemble-mean snow layers.
             DO np = 1, numpatch
-               IF (all(patchtype(np) /= [0,1,3])) CYCLE 
+               IF (all(patchtype(np) /= [0,1,2,3])) CYCLE
                IF (dz_sno(0,np) <= 0.0_r8) CYCLE
 
                ! Members without an explicit snow layer store their snow only as bulk
