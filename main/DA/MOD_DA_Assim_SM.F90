@@ -83,13 +83,17 @@ CONTAINS
       CALL sm%forward(idate, deltim)
       CALL sm%save(.false.)
 
+      ! Save open-loop state.
+      IF (p_is_worker .and. numpatch > 0) THEN
+         wliq_soisno_ol(:,:) = wliq_soisno_ens(:,0,:)
+      ENDIF
+
       IF (.not. DEF_DA) RETURN
 
       ! Apply the localized LETKF update to each soil patch.
       IF (p_is_worker) THEN
          DO np = 1, numpatch
-            ! Save open-loop and forecast states before analysis.
-            wliq_soisno_ol(:,np) = wliq_soisno_ens(:,0,np)
+            ! Save forecast state before analysis.
             wliq_soisno_f (:,np) = sum(wliq_soisno_ens(:,1:DEF_DA_ENS_NUM,np), dim=2) / DEF_DA_ENS_NUM
 
             ! Apply soil moisture assimilation only to soil patches.
